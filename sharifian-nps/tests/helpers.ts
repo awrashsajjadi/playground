@@ -2,7 +2,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../src/app.ts';
 import { loadConfig, type AppConfig } from '../src/config.ts';
 import { openDb, type DB } from '../src/db/db.ts';
-import type { DetractorAlert, Notifier } from '../src/services/notify.ts';
+import type { Notifier, ResponseAlert } from '../src/services/notify.ts';
 
 export const SECRET = 's'.repeat(40);
 export const PASSWORD = 'correct horse battery';
@@ -28,7 +28,7 @@ export interface TestApp {
   app: FastifyInstance;
   db: DB;
   config: AppConfig;
-  alerts: DetractorAlert[];
+  alerts: ResponseAlert[];
   /** The fake clock (ms). */
   now(): number;
   /** Moves the fake clock forward. */
@@ -38,8 +38,8 @@ export interface TestApp {
 
 export async function createTestApp(options: { now?: string; env?: Record<string, string> } = {}): Promise<TestApp> {
   let now = new Date(options.now ?? DURING).getTime();
-  const alerts: DetractorAlert[] = [];
-  const notifier: Notifier = { detractor: (a) => alerts.push(a) };
+  const alerts: ResponseAlert[] = [];
+  const notifier: Notifier = { alert: (a) => alerts.push(a) };
   const config = testConfig(options.env);
   const db = openDb(':memory:');
   const app = await buildApp({ config, db, now: () => new Date(now), notifier });

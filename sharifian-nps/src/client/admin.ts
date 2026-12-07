@@ -39,6 +39,8 @@ interface CommitResult {
   skipped: number;
   matched: number;
   unmatched: number;
+  /** Tier-A detractors who answered before the import and now wait for a call (D104). */
+  queued: number;
 }
 
 const FIELDS: [string, string][] = [
@@ -157,6 +159,7 @@ function initImport(): void {
                 ['ردیف رد شده', done.skipped],
                 ['پاسخ مچ‌شده', done.matched],
                 ['پاسخ بدون مچ', done.unmatched],
+                ['منتقد سطح A که به صف پیگیری اضافه شد', done.queued],
               ]),
             );
           } catch {

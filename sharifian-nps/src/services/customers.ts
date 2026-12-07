@@ -90,6 +90,7 @@ export function commitImport(ctx: AppContext, bytes: Buffer) {
     skipped: parsed.errors.length,
     matched: match.matched,
     unmatched: match.unmatched,
+    queued: match.queued,
   };
 }
 

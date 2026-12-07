@@ -379,8 +379,10 @@ function init(): void {
             done();
             if (body.error === 'invalid' && body.messages) {
               let first = PAGES;
-              for (const [name, text] of Object.entries(body.messages)) {
-                show(errorOf(name), text);
+              const messages = body.messages;
+              // No destructuring in for-of: esbuild cannot lower it for the Safari 13 target.
+              for (const name of Object.keys(messages)) {
+                show(errorOf(name), messages[name] ?? '');
                 first = Math.min(first, FIELD_PAGE[name] ?? PAGES);
                 const input = name === 'mobile' ? mobile : name === 'reason' ? reason : name === 'free_comment' ? free : name === 'missing_product' ? missing : null;
                 input?.setAttribute('aria-invalid', 'true');

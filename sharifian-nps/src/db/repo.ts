@@ -143,6 +143,12 @@ export function createRepo(db: DB) {
     rematch: db.prepare(`
       UPDATE responses SET customer_id = (SELECT c.id FROM customers c WHERE c.mobile = responses.mobile)
       WHERE customer_id IS NOT (SELECT c.id FROM customers c WHERE c.mobile = responses.mobile)`),
+    // D104 applied after an import: a tier-A detractor who answered before the list was loaded still gets a call.
+    // Only 'none' is promoted; a call already logged (or a later tier change) never moves an item back.
+    queueTierA: db.prepare(`
+      UPDATE responses SET followup_status = 'todo'
+      WHERE followup_status = 'none' AND category = 'detractor'
+        AND customer_id IN (SELECT id FROM customers WHERE value_tier = 'A')`),
     matchedCount: db.prepare<[], { matched: number; unmatched: number }>(`
       SELECT COALESCE(SUM(customer_id IS NOT NULL), 0) AS matched, COALESCE(SUM(customer_id IS NULL), 0) AS unmatched
       FROM responses WHERE kind <> 'test'`),
@@ -221,10 +227,12 @@ export function createRepo(db: DB) {
       s.setThemeTags.run(tagsJson, id);
     },
     /** Links every response to the customer with the same mobile (or unlinks it if the customer is gone). */
-    rematchAll: () => {
-      const changed = s.rematch.run().changes;
-      return { changed, ...s.matchedCount.get()! };
-    },
+    rematchAll: () =>
+      db.transaction(() => {
+        const changed = s.rematch.run().changes;
+        const queued = s.queueTierA.run().changes;
+        return { changed, queued, ...s.matchedCount.get()! };
+      })(),
     customerMobiles: () => new Set(s.customerMobiles.all().map((r) => r.mobile)),
     upsertCustomer: (record: CustomerRecord, importedAt: string) => {
       s.upsertCustomer.run({ ...record, imported_at: importedAt });

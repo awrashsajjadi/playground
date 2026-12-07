@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MIN_FILL_MS } from '../../src/services/submit.ts';
 import { PASSWORD, count, createTestApp, getToken, login, submitJson, type TestApp } from '../helpers.ts';
 
 let t: TestApp;
@@ -13,12 +14,14 @@ afterEach(async () => {
 const BOM = '﻿';
 const csvBytes = (s: string) => Buffer.from(s, 'utf8');
 
-async function respond(mobile: string, score: number, extra: Record<string, unknown> = {}) {
+async function respond(mobile: string, nps: number, extra: Record<string, unknown> = {}) {
   const tk = await getToken(t.app);
-  t.advance(4000);
-  const res = await submitJson(t.app, { tk, score, mobile, ...extra });
+  t.advance(MIN_FILL_MS);
+  const res = await submitJson(t.app, { tk, nps, mobile, ...extra });
   expect(res.statusCode).toBe(201);
 }
+
+const responseId = (mobile: string) => (t.db.prepare('SELECT id FROM responses WHERE mobile = ?').get(mobile) as { id: number }).id;
 
 function upload(path: string, auth: { cookie: string; csrf: string }, body: Buffer) {
   return t.app.inject({
@@ -124,14 +127,15 @@ describe('admin home', () => {
   it('shows campaign status, counts and NPS so far', async () => {
     const auth = await login(t.app);
     await respond('09120000001', 10);
-    await respond('09120000002', 3);
+    await respond('09120000002', 3, { contact_ok: true });
+    await respond('09120000003', 4); // unmatched detractor without permission: no call (D104)
     const res = await t.app.inject({ url: '/admin', headers: { cookie: auth.cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('نظرسنجی باز است');
-    expect(res.body).toContain('پایان تا ۵ روز و ۱۴ ساعت دیگر'); // 5d 13h 59m 51s, rounded
-    expect(res.body).toMatch(/پاسخ‌ها<\/span><strong class="kpi-value">۲</);
-    expect(res.body).toContain('<strong class="kpi-value" dir="ltr">۰</strong>');
-    expect(res.body).toMatch(/kpi-alert"><span class="kpi-label">منتقدان پیگیری‌نشده<\/span><strong class="kpi-value">۱</);
+    expect(res.body).toContain('پایان تا ۵ روز و ۱۴ ساعت دیگر'); // 5d 13h 59m 45s, rounded
+    expect(res.body).toMatch(/پاسخ‌ها<\/span><strong class="kpi-value">۳</);
+    expect(res.body).toContain('<strong class="kpi-value" dir="ltr">−۳۳</strong>');
+    expect(res.body).toMatch(/kpi-alert"><span class="kpi-label">پیگیری‌های انجام‌نشده<\/span><strong class="kpi-value">۱</);
     expect(res.body).toContain('id="auto-backup"'); // status of the automatic daily backup (D33)
   });
 });
@@ -172,12 +176,16 @@ describe('customer import', () => {
     t.db.prepare("INSERT INTO customers (mobile, name, city, imported_at) VALUES ('09123333333', 'قدیمی', 'کرج', 'x')").run();
 
     const res = await upload('/admin/import/commit', auth, csvBytes(BOM + sample));
-    expect(res.json()).toEqual({ ok: true, inserted: 2, updated: 1, skipped: 2, matched: 1, unmatched: 0 });
+    expect(res.json()).toEqual({ ok: true, inserted: 2, updated: 1, skipped: 2, matched: 1, unmatched: 0, queued: 1 });
     expect(t.db.prepare("SELECT name, city, value_tier FROM customers WHERE mobile = '09123333333'").get()).toEqual({
       name: 'بدون مشخصات', city: 'کرج', value_tier: null,
     });
-    const linked = t.db.prepare('SELECT c.name, c.value_tier FROM responses r JOIN customers c ON c.id = r.customer_id').get();
-    expect(linked).toEqual({ name: 'علی رضایی', value_tier: 'A' });
+    const linked = t.db
+      .prepare('SELECT c.name, c.value_tier, r.followup_status FROM responses r JOIN customers c ON c.id = r.customer_id')
+      .get();
+    // The earlier answer is now a tier-A detractor, so it joins the call queue (D104); importing again changes nothing.
+    expect(linked).toEqual({ name: 'علی رضایی', value_tier: 'A', followup_status: 'todo' });
+    expect((await upload('/admin/import/commit', auth, csvBytes(BOM + sample))).json().queued).toBe(0);
   });
 
   it('decodes Excel windows-1256 files', async () => {
@@ -219,45 +227,86 @@ describe('exports', () => {
           '09123333333,نادر,,,B,\n',
       ),
     );
-    await respond('09121111111', 1, { comment: '=HYPERLINK("x") قیمت گران', drivers: ['price'], contact: true });
-    await respond('09122222222', 5, { comment: 'دیر رسید' });
-    await respond('09129999999', 10); // not in the customer list
+    await respond('09121111111', 1, {
+      reason: '=HYPERLINK("x") قیمت گران', r_quality: 4, r_price: 1, last_order: ['very_late'], payment_fit: 'needs_flex',
+      missing_product: 'هل سبز', contact_ok: true,
+    });
+    await respond('09122222222', 5, { free_comment: 'دیر رسید' }); // tier-A detractor: queued without permission
+    await respond('09129999999', 10, { contact_ok: true }); // not in the customer list, asked for a call
+    await respond('09128888888', 8); // no call
     return auth;
   }
+  const download = (url: string, cookie: string) => t.app.inject({ url, headers: { cookie } });
+  const csvLines = (body: string) => body.slice(1).trim().split('\r\n');
 
-  it('responses.csv: UTF-8 BOM, Persian headers, formula-safe text', async () => {
+  it('responses.csv: UTF-8 BOM, Persian headers, every question, formula-safe text', async () => {
     const auth = await seed();
-    const res = await t.app.inject({ url: '/admin/export/responses.csv', headers: { cookie: auth.cookie } });
+    const res = await download('/admin/export/responses.csv', auth.cookie);
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect(res.headers['content-disposition']).toMatch(/^attachment; filename="sharifian-nps-responses-1405-08-18\.csv"$/);
-    expect(res.body.startsWith('﻿')).toBe(true);
-    const lines = res.body.slice(1).trim().split('\r\n');
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toMatch(/^شناسه,تاریخ و ساعت \(شمسی، تهران\),زمان UTC,موبایل,امتیاز,دسته,/);
-    expect(lines[1]).toContain(`,09121111111,1,منتقد,قیمت,"'=HYPERLINK(""x"") قیمت گران",قیمت,بله,مستقیم,`);
+    expect(res.body.startsWith(BOM)).toBe(true);
+    const lines = csvLines(res.body);
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toBe(
+      'شناسه,تاریخ و ساعت (شمسی، تهران),زمان UTC,موبایل,امتیاز NPS,دسته,دلیل امتیاز,' +
+        'نمره: کیفیت محصولات‌مون,نمره: یکدست بودن کیفیت از یه سفارش تا سفارش بعدی (تازگی، عطر، رنگ),' +
+        'نمره: راحتی ثبت سفارش,نمره: سرعت و پاسخگویی تیم فروش,نمره: قیمت‌ها در مقایسه با کیفیت,' +
+        'سفارش آخر,شرایط پرداخت,محصول درخواستی,حرف آخر,موضوع‌های متن,اجازه‌ی تماس,کانال,کد کارشناس لینک,' +
+        'نام,شرکت,شهر,استان,نوع مشتری,سطح,کارشناس فروش,وضعیت پیگیری,یادداشت پیگیری,پیگیری‌کننده,زمان پیگیری,' +
+        'مدت تکمیل (ثانیه),نوع داده',
+    );
+    expect(lines[1]).toContain(
+      `,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",4,,,,1,خیلی دیر,بیشتر انعطاف لازم داره,هل سبز,,قیمت,بله,مستقیم,`,
+    );
     expect(lines[1]).toContain('1405/08/18 10:00');
+    expect(lines[1]).toMatch(/,علی,عطاری علی,تهران,,,C,r01,در انتظار تماس,,,,5,واقعی$/);
+    expect(lines[2]).toContain(',09122222222,5,منتقد,,,,,,,,,,دیر رسید,ارسال و تحویل,خیر,');
   });
 
   it('non-respondents.csv lists customers without a response, with a personal SMS link', async () => {
     const auth = await seed();
-    const res = await t.app.inject({ url: '/admin/export/non-respondents.csv', headers: { cookie: auth.cookie } });
-    const lines = res.body.slice(1).trim().split('\r\n');
+    const lines = csvLines((await download('/admin/export/non-respondents.csv', auth.cookie)).body);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe('09123333333,نادر,,,,,B,,https://nazar.example.com/?src=sms,واقعی');
   });
 
-  it('followups.csv lists detractors only, tier A first', async () => {
+  it('followups.csv: the whole call queue — open calls, detractors first, tier A first; overdue after 48h', async () => {
     const auth = await seed();
-    const res = await t.app.inject({ url: '/admin/export/followups.csv', headers: { cookie: auth.cookie } });
-    const lines = res.body.slice(1).trim().split('\r\n');
-    expect(lines).toHaveLength(3);
-    expect(lines[1]).toContain(',سارا,سوپر سارا,09122222222,5,');
-    expect(lines[2]).toContain(',علی,عطاری علی,09121111111,1,قیمت,');
+    const lines = csvLines((await download('/admin/export/followups.csv', auth.cookie)).body);
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe(
+      'تاریخ و ساعت پاسخ,نام,شرکت,موبایل,امتیاز,دسته,دلیل امتیاز,حرف آخر,سفارش آخر,اجازه‌ی تماس,سطح,کارشناس فروش,' +
+        'وضعیت پیگیری,یادداشت,پیگیری‌کننده,زمان پیگیری,بیش از ۴۸ ساعت بدون پیگیری',
+    );
+    expect(lines[1]).toContain(',سارا,سوپر سارا,09122222222,5,منتقد,,دیر رسید,,خیر,A,r02,در انتظار تماس,');
+    expect(lines[2]).toContain(`,علی,عطاری علی,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",,خیلی دیر,بله,C,r01,`);
+    expect(lines[3]).toContain(',,,09129999999,10,مروج,,,,بله,,,در انتظار تماس,');
     expect(lines[1]).toMatch(/,خیر$/); // not overdue yet
     t.advance(49 * 3600_000);
-    const later = await t.app.inject({ url: '/admin/export/followups.csv', headers: { cookie: auth.cookie } });
-    expect(later.body.trim().split('\r\n')[1]).toMatch(/,بله$/);
+    expect(csvLines((await download('/admin/export/followups.csv', auth.cookie)).body)[1]).toMatch(/,بله$/);
+  });
+
+  it('call-answers.csv: one row per logged call with the answers as labels', async () => {
+    const auth = await seed();
+    const id = responseId('09122222222');
+    const saved = await t.app.inject({
+      method: 'POST', url: `/admin/followups/${id}`,
+      headers: { cookie: auth.cookie, 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({
+        _csrf: auth.csrf, status: 'resolved', note: 'جنس جایگزین ارسال شد', a_top_product: 'زعفران', a_order_channel: 'wa',
+        a_shipping_info: 'partial', a_problem_trust: '4', a_bigger_order: '',
+      }).toString(),
+    });
+    expect(saved.statusCode).toBe(303);
+    const lines = csvLines((await download('/admin/export/call-answers.csv', auth.cookie)).body);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe(
+      'زمان تماس,پیگیری‌کننده,نام,شرکت,موبایل,امتیاز,سطح,کارشناس فروش,وضعیت پیگیری,' +
+        'کدوم محصول ما براتون بیشترین فروش رو داره؟,با کدوم روش راحت‌تر سفارش می‌دید؟,اطلاع‌رسانی وضعیت ارسال کافی بوده؟,' +
+        'اگه مشکلی پیش بیاد، چقدر مطمئنید سریع حل می‌شه؟,چی باعث می‌شه سفارش بزرگ‌تری بدید؟,یادداشت',
+    );
+    expect(lines[1]).toMatch(/^1405\/08\/18 \d\d:\d\d,تست,سارا,سوپر سارا,09122222222,5,A,r02,حل شد,زعفران,واتساپ,تا حدی,۴ از ۵,,جنس جایگزین ارسال شد$/);
   });
 });
 
@@ -275,7 +324,7 @@ describe('links, maintenance and backup', () => {
 
   it('deletes a response by mobile (so the customer can answer again) only with confirmation', async () => {
     const auth = await login(t.app);
-    await respond('09121234567', 0);
+    await respond('09121234567', 0, { reason: 'خراب بود', contact_ok: true });
     const post = (payload: string) =>
       t.app.inject({
         method: 'POST', url: '/admin/responses/delete',
@@ -294,8 +343,8 @@ describe('links, maintenance and backup', () => {
     // An admin session turns the form into test mode.
     const page = await t.app.inject({ url: '/', headers: { cookie: auth.cookie } });
     const tk = /name="tk" value="([^"]+)"/.exec(page.body)![1]!;
-    t.advance(4000);
-    expect((await submitJson(t.app, { tk, score: 1, mobile: '09120000001' })).statusCode).toBe(201);
+    t.advance(MIN_FILL_MS);
+    expect((await submitJson(t.app, { tk, nps: 1, mobile: '09120000001' })).statusCode).toBe(201);
     expect(count(t.db, "SELECT COUNT(*) n FROM responses WHERE kind = 'test'")).toBe(1);
     const res = await t.app.inject({
       method: 'POST', url: '/admin/test-data/delete',

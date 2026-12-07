@@ -296,28 +296,28 @@ export function seedDemo(
       let at: string | null = null;
       let answers: string | null = null;
       if (status === 'todo') {
+        // Every value is drawn whether or not the call happened before `end`, so the random sequence (and every
+        // later answer) is the same for a seed taken mid-campaign and one taken after it; only timestamps differ.
         const next = weighted<readonly [string, number]>([['todo', 45], ['called', 25], ['resolved', 18], ['unreachable', 12]])[0];
         const followedUp = Date.parse(createdAt) + (6 + rand() * 40) * 3600_000;
         const noteText = pick(NOTES[next] ?? ['']);
         const staff = pick(STAFF);
+        const withAnswers = chance(0.85);
+        const shipping: [string, number][] =
+          category === 'detractor' ? [['yes', 20], ['partial', 40], ['no', 40]] : [['yes', 55], ['partial', 30], ['no', 15]];
+        const call = {
+          top_product: pick(TOP_PRODUCTS),
+          order_channel: weighted<readonly [string, number]>(ORDER_CHANNELS)[0],
+          shipping_info: weighted<readonly [string, number]>(shipping)[0],
+          problem_trust: (category === 'detractor' ? 1 : category === 'passive' ? 2 : 3) + Math.floor(rand() * 3),
+        };
+        const bigger = rand() < 0.6 ? pick(BIGGER_ORDER) : null;
         if (next !== 'todo' && followedUp <= end) {
           status = next;
           note = noteText;
           by = staff;
           at = new Date(followedUp).toISOString();
-          if (next !== 'unreachable' && chance(0.85)) {
-            const shipping: [string, number][] =
-              category === 'detractor' ? [['yes', 20], ['partial', 40], ['no', 40]] : [['yes', 55], ['partial', 30], ['no', 15]];
-            const trust =
-              category === 'detractor' ? 1 + Math.floor(rand() * 3) : category === 'passive' ? 2 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 3);
-            answers = JSON.stringify({
-              top_product: pick(TOP_PRODUCTS),
-              order_channel: weighted<readonly [string, number]>(ORDER_CHANNELS)[0],
-              shipping_info: weighted<readonly [string, number]>(shipping)[0],
-              problem_trust: trust,
-              ...(chance(0.6) ? { bigger_order: pick(BIGGER_ORDER) } : {}),
-            });
-          }
+          if (next !== 'unreachable' && withAnswers) answers = JSON.stringify(bigger ? { ...call, bigger_order: bigger } : call);
         }
       }
       const duration = Math.round(Math.exp(Math.log(minimal ? 26_000 : 58_000) + (rand() - 0.5) * 1.0));

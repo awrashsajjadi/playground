@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RATING_KEYS } from '../../src/core/answers.ts';
+import { MIN_FILL_MS } from '../../src/services/submit.ts';
 import { CLOSES, OPENS, count, createTestApp, getToken, login, submitForm, submitJson, type TestApp } from '../helpers.ts';
 
 let t: TestApp;
@@ -10,24 +12,78 @@ afterEach(async () => {
   await t.app.close();
 });
 
-/** Renders the form, waits past the 3-second minimum, returns a valid submission body. */
-async function validBody(overrides: Record<string, unknown> = {}, query = '') {
+/** All 12 items answered. */
+const FULL = {
+  nps: 9,
+  reason: 'ادویه‌ها همیشه تازه‌ست',
+  r_quality: 5,
+  r_consistency: 4,
+  r_ordering: 3,
+  r_sales_team: 5,
+  r_price: 2,
+  last_order: ['bit_late', 'damaged_incomplete'],
+  payment_fit: 'partial',
+  missing_product: 'زعفران نیم‌مثقالی',
+  free_comment: 'لیست قیمت رو هر ماه بفرستید',
+  mobile: '0912 123 4567',
+  contact_ok: true,
+};
+
+const responses = () => count(t.db, 'SELECT COUNT(*) n FROM responses');
+const lastRow = () => t.db.prepare('SELECT * FROM responses ORDER BY id DESC LIMIT 1').get() as Record<string, unknown>;
+
+/** Renders the form and waits past the 5-second minimum. */
+async function token(query = ''): Promise<string> {
   const tk = await getToken(t.app, query);
-  t.advance(5_000);
-  return { tk, score: 9, drivers: ['quality', 'price'], comment: 'ادویه‌ها تازه بود', mobile: '0912 123 4567', ...overrides };
+  t.advance(MIN_FILL_MS);
+  return tk;
+}
+
+/** The quick path: score + mobile only. */
+async function minimal(overrides: Record<string, unknown> = {}, query = '') {
+  return { tk: await token(query), nps: 9, mobile: '09121234567', ...overrides };
+}
+
+async function full(overrides: Record<string, unknown> = {}) {
+  return { tk: await token(), ...FULL, ...overrides };
 }
 
 describe('GET /', () => {
-  it('renders the RTL form with 11 score buttons, a token and channel tracking', async () => {
+  it('renders the RTL 4-page form: 11 score buttons, five 1–5 rows, the chips, a token and channel tracking', async () => {
     const res = await t.app.inject({ url: '/?src=wa&rep=r07' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body).toContain('<html lang="fa" dir="rtl">');
-    expect(res.body.match(/type="radio" name="score"/g)).toHaveLength(11);
-    expect(res.body).toContain('name="src" value="wa"');
-    expect(res.body).toContain('name="rep" value="r07"');
-    expect(res.body).toMatch(/name="tk" value="[^"]+"/);
+    const html = res.body;
+    expect(html).toContain('<html lang="fa" dir="rtl">');
+    expect(html.match(/<section class="step" data-step="\d"/g)).toHaveLength(4);
+    expect(html.match(/type="radio" name="nps"/g)).toHaveLength(11);
+    for (const key of RATING_KEYS) expect(html.match(new RegExp(`type="radio" name="${key}"`, 'g'))).toHaveLength(5);
+    expect(html.match(/type="checkbox" name="last_order"/g)).toHaveLength(4);
+    expect(html.match(/type="radio" name="payment_fit"/g)).toHaveLength(3);
+    expect(html).toContain('name="reason" rows="3" maxlength="1000"');
+    expect(html).toContain('name="missing_product" maxlength="200"');
+    expect(html).toContain('name="free_comment" rows="4" maxlength="1500"');
+    expect(html).toContain('type="tel" inputmode="numeric" autocomplete="tel" dir="ltr"');
+    expect(html).toContain('<input type="checkbox" name="contact_ok" value="1">'); // shown to everyone, unticked
+    expect(html).toContain('name="src" value="wa"');
+    expect(html).toContain('name="rep" value="r07"');
+    expect(html).toMatch(/name="tk" value="[^"]+"/);
+    expect(html).toContain('data-start-page="1"');
+  });
+
+  it('shows every §3 text from config, unchanged', async () => {
+    const s = t.config.survey;
+    const html = (await t.app.inject({ url: '/' })).body;
+    const texts = [
+      ...s.intro, s.nps.question, s.nps.lowLabel, s.nps.highLabel, s.ui.reasonFallbackTitle,
+      s.ratings.title, s.ratings.hint, ...s.ratings.items.map((i) => i.label),
+      s.lastOrder.question, ...s.lastOrder.options.map((o) => o.label),
+      s.paymentFit.question, ...s.paymentFit.options.map((o) => o.label),
+      s.missingProduct.question, s.missingProduct.placeholder, s.freeComment.question, s.freeComment.placeholder,
+      s.mobile.question, s.mobile.contactOk, s.mobile.privacy, s.mobile.submit,
+    ];
+    for (const text of texts) expect(html).toContain(text);
   });
 
   it('falls back to src=direct for unknown channels and strips unsafe rep codes', async () => {
@@ -40,12 +96,13 @@ describe('GET /', () => {
     t.setNow('2026-11-07T12:00:00+03:30');
     const before = await t.app.inject({ url: '/' });
     expect(before.statusCode).toBe(200);
-    expect(before.body).toContain('نظرسنجی از یکشنبه ۱۷ آبان ۱۴۰۵، ساعت ۸:۰۰ شروع می‌شود.');
+    expect(before.body).toContain('نظرسنجی از یکشنبه ۱۷ آبان ۱۴۰۵، ساعت ۸:۰۰ شروع می‌شه. منتظرتون هستیم!');
     expect(before.body).not.toContain('name="tk"');
 
     t.setNow('2026-11-15T00:00:00+03:30');
     const after = await t.app.inject({ url: '/' });
-    expect(after.body).toContain('نظرسنجی بسته شده است. از همراهی‌تان ممنونیم.');
+    expect(after.body).toContain('نظرسنجی تموم شده. از همراهی‌تون ممنونیم 🙏');
+    expect(after.body).not.toContain('name="tk"');
   });
 
   it('sends security headers and a CSP that only allows our own scripts', async () => {
@@ -63,63 +120,97 @@ describe('GET /', () => {
 });
 
 describe('POST /api/submit (JSON)', () => {
-  it('201 on success; stores category, drivers, themes, channel and matches the customer', async () => {
-    t.db
-      .prepare("INSERT INTO customers (mobile, name, company, imported_at) VALUES ('09121234567', 'علی', 'عطاری علی', 'x')")
-      .run();
-    const res = await submitJson(t.app, await validBody({ src: 'sms', rep: 'r01', contact: true }));
+  it('quick path: only the score and the mobile → 201, every other item null', async () => {
+    const res = await submitJson(t.app, await minimal({ src: 'sms', rep: 'r01' }));
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ ok: true, category: 'promoter' });
-
-    const row = t.db.prepare('SELECT * FROM responses').get() as Record<string, unknown>;
-    expect(row).toMatchObject({
-      mobile: '09121234567',
-      score: 9,
-      category: 'promoter',
-      drivers: '["quality","price"]',
-      comment: 'ادویه‌ها تازه بود',
-      contact_ok: 0, // consent is only stored for scores ≤ 8
-      src: 'sms',
-      rep: 'r01',
-      followup_status: 'none',
-      theme_tags: '["quality"]',
-      kind: 'live',
+    expect(res.json()).toEqual({ ok: true, status: 'created', category: 'promoter' });
+    expect(lastRow()).toMatchObject({
+      mobile: '09121234567', nps: 9, category: 'promoter', reason: null,
+      r_quality: null, r_consistency: null, r_ordering: null, r_sales_team: null, r_price: null,
+      last_order: null, payment_fit: null, missing_product: null, free_comment: null,
+      contact_ok: 0, src: 'sms', rep: 'r01', customer_id: null, followup_status: 'none', followup_answers: null,
+      theme_tags: '[]', kind: 'live',
     });
-    expect(row.customer_id).toBe(1);
-    expect(row.duration_ms).toBe(5000);
-    expect(String(row.ip_hash)).toHaveLength(16);
     expect(count(t.db, "SELECT COUNT(*) n FROM events WHERE type = 'submitted' AND src = 'sms'")).toBe(1);
   });
 
-  it.each([
-    [0, 'detractor', 'todo'],
-    [6, 'detractor', 'todo'],
-    [7, 'passive', 'none'],
-    [8, 'passive', 'none'],
-    [10, 'promoter', 'none'],
-  ])('score %i → %s (follow-up %s)', async (score, category, followup) => {
-    const res = await submitJson(t.app, await validBody({ score }));
+  it('full path: all 12 items are stored, with category, customer and themes', async () => {
+    t.db
+      .prepare("INSERT INTO customers (mobile, name, company, value_tier, imported_at) VALUES ('09121234567', 'علی', 'عطاری علی', 'B', 'x')")
+      .run();
+    const res = await submitJson(t.app, await full({ src: 'bale' }));
     expect(res.statusCode).toBe(201);
-    const row = t.db.prepare('SELECT category, followup_status, customer_id FROM responses').get();
-    expect(row).toEqual({ category, followup_status: followup, customer_id: null });
+    const row = lastRow();
+    expect(row).toMatchObject({
+      mobile: '09121234567',
+      customer_id: 1,
+      nps: 9,
+      category: 'promoter',
+      reason: 'ادویه‌ها همیشه تازه‌ست',
+      r_quality: 5, r_consistency: 4, r_ordering: 3, r_sales_team: 5, r_price: 2,
+      last_order: '["bit_late","damaged_incomplete"]',
+      payment_fit: 'partial',
+      missing_product: 'زعفران نیم‌مثقالی',
+      free_comment: 'لیست قیمت رو هر ماه بفرستید',
+      contact_ok: 1,
+      src: 'bale',
+      followup_status: 'todo', // contact_ok = 1
+      theme_tags: '["price","quality"]',
+      kind: 'live',
+    });
+    expect(row.duration_ms).toBe(MIN_FILL_MS);
+    expect(String(row.ip_hash)).toMatch(/^[\w-]{16}$/); // salted hash (base64url), never the address
+    expect(JSON.stringify(row)).not.toContain('10.0.'); // the raw IP is never stored
   });
 
-  it('stores contact consent for passives and detractors', async () => {
-    await submitJson(t.app, await validBody({ score: 4, contact: true }));
-    expect(count(t.db, 'SELECT contact_ok n FROM responses')).toBe(1);
+  it('keeps question 8 in config order and drops repeats', async () => {
+    await submitJson(t.app, await minimal({ last_order: ['damaged_incomplete', 'very_late', 'damaged_incomplete'] }));
+    expect(lastRow().last_order).toBe('["very_late","damaged_incomplete"]');
   });
 
-  it('duplicate mobile → 409, no second response, attempt logged', async () => {
-    expect((await submitJson(t.app, await validBody({ mobile: '09121234567' }))).statusCode).toBe(201);
-    const dup = await submitJson(t.app, await validBody({ mobile: '+98 912 123 4567', score: 2 }));
+  it.each([
+    [0, 'detractor'],
+    [6, 'detractor'],
+    [7, 'passive'],
+    [8, 'passive'],
+    [9, 'promoter'],
+    [10, 'promoter'],
+  ])('score %i → %s', async (nps, category) => {
+    const res = await submitJson(t.app, await minimal({ nps }));
+    expect(res.statusCode).toBe(201);
+    expect(t.db.prepare('SELECT nps, category, followup_status FROM responses').get()).toEqual({ nps, category, followup_status: 'none' });
+  });
+
+  it.each([
+    { name: 'contact_ok from a promoter', nps: 10, contact: true, tier: null, status: 'todo' },
+    { name: 'contact_ok from a passive', nps: 7, contact: true, tier: 'C', status: 'todo' },
+    { name: 'tier-A detractor without contact_ok', nps: 4, contact: false, tier: 'A', status: 'todo' },
+    { name: 'tier-B detractor without contact_ok', nps: 4, contact: false, tier: 'B', status: 'none' },
+    { name: 'tier-A passive without contact_ok', nps: 8, contact: false, tier: 'A', status: 'none' },
+    { name: 'unmatched detractor without contact_ok', nps: 0, contact: false, tier: null, status: 'none' },
+  ])('follow-up rule: $name → $status', async ({ nps, contact, tier, status }) => {
+    if (tier) {
+      t.db.prepare("INSERT INTO customers (mobile, value_tier, imported_at) VALUES ('09121234567', ?, 'x')").run(tier);
+    }
+    await submitJson(t.app, await minimal({ nps, contact_ok: contact }));
+    expect(t.db.prepare('SELECT contact_ok, followup_status FROM responses').get()).toEqual({
+      contact_ok: contact ? 1 : 0,
+      followup_status: status,
+    });
+  });
+
+  it('duplicate mobile → 409, no second response, attempt logged with its score', async () => {
+    expect((await submitJson(t.app, await minimal({ mobile: '09121234567' }))).statusCode).toBe(201);
+    const dup = await submitJson(t.app, await full({ mobile: '+98 912 123 4567', nps: 2 }));
     expect(dup.statusCode).toBe(409);
-    expect(dup.json()).toMatchObject({ error: 'duplicate', message: 'شما قبلاً نظرتان را ثبت کرده‌اید. ممنونیم!' });
-    expect(count(t.db, 'SELECT COUNT(*) n FROM responses')).toBe(1);
-    expect(t.db.prepare('SELECT mobile, score FROM duplicate_attempts').all()).toEqual([{ mobile: '09121234567', score: 2 }]);
+    expect(dup.json()).toEqual({ ok: false, error: 'duplicate', message: 'شما قبلاً نظرتون رو ثبت کردید، خیلی ممنون!' });
+    expect(responses()).toBe(1);
+    expect(t.db.prepare('SELECT mobile, nps FROM duplicate_attempts').all()).toEqual([{ mobile: '09121234567', nps: 2 }]);
+    expect(t.alerts).toEqual([]); // the duplicate detractor raises no alert
   });
 
   it('rejects before opening and after closing (403)', async () => {
-    const body = await validBody();
+    const body = await minimal();
     t.setNow('2026-11-08T07:59:59+03:30');
     const early = await submitJson(t.app, body);
     expect(early.statusCode).toBe(403);
@@ -128,148 +219,326 @@ describe('POST /api/submit (JSON)', () => {
     t.setNow('2026-11-15T00:00:00+03:30');
     const late = await submitJson(t.app, body);
     expect(late.statusCode).toBe(403);
-    expect(late.json().error).toBe('closed');
-    expect(count(t.db, 'SELECT COUNT(*) n FROM responses')).toBe(0);
+    expect(late.json()).toMatchObject({ error: 'closed', message: 'نظرسنجی تموم شده. از همراهی‌تون ممنونیم 🙏' });
+    expect(responses()).toBe(0);
   });
 
   it('accepts at the opening instant and at the closing instant (inclusive)', async () => {
     t.setNow(OPENS);
-    const tk = await getToken(t.app);
-    t.advance(3000);
-    expect((await submitJson(t.app, { tk, score: 5, mobile: '09120000001' })).statusCode).toBe(201);
+    expect((await submitJson(t.app, await minimal({ mobile: '09120000001' }))).statusCode).toBe(201);
 
     t.setNow(new Date(new Date(CLOSES).getTime() - 10_000).toISOString());
-    const tk2 = await getToken(t.app);
+    const tk = await getToken(t.app);
     t.setNow(CLOSES);
-    expect((await submitJson(t.app, { tk: tk2, score: 5, mobile: '09120000002' })).statusCode).toBe(201);
+    expect((await submitJson(t.app, { tk, nps: 5, mobile: '09120000002' })).statusCode).toBe(201);
     t.advance(1);
-    expect((await submitJson(t.app, { tk: tk2, score: 5, mobile: '09120000003' })).statusCode).toBe(403);
+    expect((await submitJson(t.app, { tk, nps: 5, mobile: '09120000003' })).statusCode).toBe(403);
   });
 
   it('honeypot filled → rejected, nothing stored', async () => {
-    const res = await submitJson(t.app, await validBody({ website: 'http://spam.example' }));
+    const res = await submitJson(t.app, await full({ website: 'http://spam.example' }));
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe('rejected');
-    expect(count(t.db, 'SELECT COUNT(*) n FROM responses')).toBe(0);
+    expect(responses()).toBe(0);
   });
 
-  it('faster than 3 seconds → rejected', async () => {
+  it('less than 5 seconds after the form was served → rejected; at 5 seconds → accepted', async () => {
     const tk = await getToken(t.app);
-    t.advance(2_999);
-    const res = await submitJson(t.app, { tk, score: 9, mobile: '09121234567' });
+    t.advance(MIN_FILL_MS - 1);
+    const res = await submitJson(t.app, { tk, nps: 9, mobile: '09121234567' });
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe('too_fast');
+    expect(res.json()).toMatchObject({ error: 'too_fast', message: t.config.survey.ui.errors.tooFast });
     t.advance(1);
-    expect((await submitJson(t.app, { tk, score: 9, mobile: '09121234567' })).statusCode).toBe(201);
+    expect((await submitJson(t.app, { tk, nps: 9, mobile: '09121234567' })).statusCode).toBe(201);
   });
 
   it('missing or forged token → rejected', async () => {
-    const res1 = await submitJson(t.app, { score: 9, mobile: '09121234567' });
+    const res1 = await submitJson(t.app, { nps: 9, mobile: '09121234567' });
     expect(res1.json().error).toBe('bad_token');
-    const tk = await getToken(t.app);
-    t.advance(5000);
+    const tk = await token();
     const forged = tk.replace(/\.l\./, '.t.');
-    expect((await submitJson(t.app, { tk: forged, score: 9, mobile: '09121234567' })).json().error).toBe('bad_token');
+    expect((await submitJson(t.app, { tk: forged, nps: 9, mobile: '09121234567' })).json().error).toBe('bad_token');
+    expect(responses()).toBe(0);
   });
 
   it('rate limit: the 11th submission from one IP within an hour → 429', async () => {
     const ip = '203.0.113.9';
     for (let i = 0; i < 10; i++) {
-      const res = await submitJson(t.app, await validBody({ mobile: `0912000000${i}` }), ip);
+      const res = await submitJson(t.app, await minimal({ mobile: `0912000000${i}` }), ip);
       expect(res.statusCode).toBe(201);
     }
-    const blocked = await submitJson(t.app, await validBody({ mobile: '09120000099' }), ip);
+    const blocked = await submitJson(t.app, await minimal({ mobile: '09120000099' }), ip);
     expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().error).toBe('rate_limited');
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
-    expect((await submitJson(t.app, await validBody({ mobile: '09120000098' }), '203.0.113.10')).statusCode).toBe(201);
+    expect((await submitJson(t.app, await minimal({ mobile: '09120000098' }), '203.0.113.10')).statusCode).toBe(201);
     t.advance(3600_000);
-    expect((await submitJson(t.app, await validBody({ mobile: '09120000097' }), ip)).statusCode).toBe(201);
+    expect((await submitJson(t.app, await minimal({ mobile: '09120000097' }), ip)).statusCode).toBe(201);
   });
 
-  it.each([[11], [-1], ['abc'], ['7'], [7.5], [null]])('invalid score %s → 400', async (score) => {
-    const res = await submitJson(t.app, await validBody({ score }));
+  it('only the score and the mobile are required', async () => {
+    const res = await submitJson(t.app, { tk: await token() });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'invalid', fields: { score: 'score_invalid' } });
+    expect(res.json().fields).toEqual({ nps: 'required', mobile: 'required' });
   });
 
-  it('invalid mobile → 400 with a field error', async () => {
-    const res = await submitJson(t.app, await validBody({ mobile: '02112345678' }));
+  it.each([[11], [-1], ['abc'], ['7'], [7.5], [true]])('invalid score %s → 400', async (nps) => {
+    const res = await submitJson(t.app, await full({ nps }));
     expect(res.statusCode).toBe(400);
-    expect(res.json().fields).toEqual({ mobile: 'mobile_invalid' });
+    expect(res.json()).toMatchObject({
+      error: 'invalid',
+      fields: { nps: 'invalid' },
+      messages: { nps: 'یه عدد از ۰ تا ۱۰ انتخاب کنید تا بتونیم ادامه بدیم.' },
+    });
+    expect(responses()).toBe(0);
   });
 
-  it('comment over 1000 characters → 400; unknown drivers are ignored', async () => {
-    const long = await submitJson(t.app, await validBody({ comment: 'ب'.repeat(1001) }));
-    expect(long.json().fields).toEqual({ comment: 'comment_too_long' });
-    const ok = await submitJson(t.app, await validBody({ drivers: ['price', 'hacker', 'price', 'quality'] }));
-    expect(ok.statusCode).toBe(201);
-    expect(t.db.prepare('SELECT drivers FROM responses').get()).toEqual({ drivers: '["quality","price"]' });
+  it.each([[0], [6], [3.5], ['3'], [-2]])('invalid 1–5 rating %s → 400', async (value) => {
+    const res = await submitJson(t.app, await minimal({ r_sales_team: value }));
+    expect(res.statusCode).toBe(400);
+    expect(res.json().fields).toEqual({ ratings: 'invalid' });
   });
 
-  it('sends an instant alert for scores ≤ 6 only', async () => {
-    t.db.prepare("INSERT INTO customers (mobile, name, company, imported_at) VALUES ('09121111111', 'رضا', 'پخش رضا', 'x')").run();
-    await submitJson(t.app, await validBody({ score: 3, mobile: '09121111111', drivers: ['delivery'], comment: 'دیر رسید', contact: true }));
-    await submitJson(t.app, await validBody({ score: 7, mobile: '09122222222' }));
+  it('every rating may be skipped (null)', async () => {
+    const res = await submitJson(t.app, await minimal({ r_quality: null, r_consistency: 1, r_price: 5 }));
+    expect(res.statusCode).toBe(201);
+    expect(t.db.prepare('SELECT r_quality, r_consistency, r_ordering, r_price FROM responses').get()).toEqual({
+      r_quality: null, r_consistency: 1, r_ordering: null, r_price: 5,
+    });
+  });
+
+  it.each([
+    [['on_time_ok', 'bit_late'], 'conflict_exclusive', '«سالم و به‌موقع» با گزینه‌های دیگه جور درنمیاد؛ یکی‌شون رو بردارید.'],
+    [['on_time_ok', 'damaged_incomplete'], 'conflict_exclusive', '«سالم و به‌موقع» با گزینه‌های دیگه جور درنمیاد؛ یکی‌شون رو بردارید.'],
+    [['bit_late', 'very_late'], 'conflict_group', '«یه کم دیر» و «خیلی دیر» با هم جور درنمیان؛ یکی رو انتخاب کنید.'],
+    [['lost'], 'invalid', 'متأسفیم، ثبت نظر انجام نشد. لطفاً چند لحظه بعد دوباره امتحان کنید.'],
+    ['bit_late', 'invalid', 'متأسفیم، ثبت نظر انجام نشد. لطفاً چند لحظه بعد دوباره امتحان کنید.'],
+    [[3], 'invalid', 'متأسفیم، ثبت نظر انجام نشد. لطفاً چند لحظه بعد دوباره امتحان کنید.'],
+  ])('question 8 %j → 400 %s', async (lastOrder, code, message) => {
+    const res = await submitJson(t.app, await minimal({ last_order: lastOrder }));
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ fields: { last_order: code }, messages: { last_order: message } });
+  });
+
+  it('question 8 accepts the allowed combinations', async () => {
+    for (const [i, combo] of [['very_late', 'damaged_incomplete'], ['bit_late'], ['on_time_ok'], []].entries()) {
+      expect((await submitJson(t.app, await minimal({ mobile: `0912000000${i}`, last_order: combo }))).statusCode).toBe(201);
+    }
+    expect(t.db.prepare('SELECT last_order FROM responses ORDER BY id').all()).toEqual([
+      { last_order: '["very_late","damaged_incomplete"]' },
+      { last_order: '["bit_late"]' },
+      { last_order: '["on_time_ok"]' },
+      { last_order: null },
+    ]);
+  });
+
+  it.each([['cash'], ['FULL'], [1]])('unknown payment_fit %s → 400', async (value) => {
+    const res = await submitJson(t.app, await minimal({ payment_fit: value }));
+    expect(res.statusCode).toBe(400);
+    expect(res.json().fields).toEqual({ payment_fit: 'invalid' });
+  });
+
+  it.each([
+    ['reason', 1000, 'متن حداکثر ۱۰۰۰ کاراکتر می‌تونه باشه.'],
+    ['free_comment', 1500, 'متن حداکثر ۱۵۰۰ کاراکتر می‌تونه باشه.'],
+    ['missing_product', 200, 'متن حداکثر ۲۰۰ کاراکتر می‌تونه باشه.'],
+  ])('%s: %i characters pass, one more → 400, never cut (D116)', async (field, max, message) => {
+    const over = await submitJson(t.app, await minimal({ [field]: 'ب'.repeat(max + 1) }));
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toMatchObject({ error: 'invalid', fields: { [field]: 'too_long' }, messages: { [field]: message } });
+    expect(responses()).toBe(0);
+
+    const exact = await submitJson(t.app, await minimal({ [field]: 'ب'.repeat(max) }));
+    expect(exact.statusCode).toBe(201);
+    expect(t.db.prepare(`SELECT length(${field}) n FROM responses`).get()).toEqual({ n: max });
+  });
+
+  it('counts characters as people do: 1000 emoji fit in question 2', async () => {
+    const res = await submitJson(t.app, await minimal({ reason: '🙂'.repeat(1000) }));
+    expect(res.statusCode).toBe(201);
+  });
+
+  it('cleans text answers: control characters removed, newlines unified, question 10 kept on one line', async () => {
+    await submitJson(t.app, await minimal({
+      reason: '  خوب\r\n\r\n\r\n\r\nعالی\u0007 ',
+      missing_product: 'زعفران\nدارچین',
+      free_comment: '   ',
+    }));
+    expect(t.db.prepare('SELECT reason, missing_product, free_comment FROM responses').get()).toEqual({
+      reason: 'خوب\n\nعالی',
+      missing_product: 'زعفران دارچین',
+      free_comment: null,
+    });
+  });
+
+  it('rejects non-text values in text fields', async () => {
+    const res = await submitJson(t.app, await minimal({ reason: 123, free_comment: ['x'] }));
+    expect(res.json().fields).toEqual({ reason: 'invalid', free_comment: 'invalid' });
+  });
+
+  it('reports every problem at once; the top message is the one on the earliest page', async () => {
+    const res = await submitJson(t.app, await minimal({ nps: 12, r_price: 6, payment_fit: 'cash', mobile: '021' }));
+    const ui = t.config.survey.ui.errors;
+    expect(res.json()).toEqual({
+      ok: false,
+      error: 'invalid',
+      fields: { nps: 'invalid', ratings: 'invalid', payment_fit: 'invalid', mobile: 'invalid' },
+      messages: { nps: ui.nps, ratings: ui.generic, payment_fit: ui.generic, mobile: t.config.survey.mobile.error },
+      message: ui.nps,
+    });
+  });
+
+  it('invalid mobile → 400 with the friendly message', async () => {
+    const res = await submitJson(t.app, await minimal({ mobile: '02112345678' }));
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      fields: { mobile: 'invalid' },
+      message: 'این شماره درست به نظر نمی‌رسه، یه نگاه دوباره بندازید؟',
+    });
+  });
+
+  it('alerts at once for a detractor, and for a damaged order even with a high score (D113)', async () => {
+    t.db.prepare("INSERT INTO customers (mobile, name, company, value_tier, imported_at) VALUES ('09121111111', 'رضا', 'پخش رضا', 'B', 'x')").run();
+    await submitJson(t.app, await full({ nps: 3, mobile: '09121111111', last_order: ['very_late'] }));
+    await submitJson(t.app, await minimal({ nps: 7, mobile: '09122222222', last_order: ['bit_late'] }));
+    await submitJson(t.app, await minimal({ nps: 10, mobile: '09123333333', last_order: ['damaged_incomplete'] }));
+    await submitJson(t.app, await minimal({ nps: 9, mobile: '09124444444', last_order: ['on_time_ok'] }));
     expect(t.alerts).toEqual([
       {
-        score: 3, name: 'رضا', company: 'پخش رضا', comment: 'دیر رسید', drivers: ['ارسال و تحویل به‌موقع'],
-        contactOk: true, channel: 'مستقیم', test: false,
+        nps: 3, damaged: false, problems: ['خیلی دیر'], name: 'رضا', company: 'پخش رضا', reason: FULL.reason,
+        freeComment: FULL.free_comment, contactOk: true, channel: 'مستقیم', test: false,
+      },
+      {
+        nps: 10, damaged: true, problems: ['ناقص یا آسیب‌دیده'], name: null, company: null, reason: null,
+        freeComment: null, contactOk: false, channel: 'مستقیم', test: false,
       },
     ]);
+    expect(JSON.stringify(t.alerts)).not.toContain('0912');
   });
 });
 
 describe('POST /api/submit (classic form, no JavaScript)', () => {
-  const fields = async (extra: [string, string][]) => {
+  const fields = async (extra: [string, string][], wait = MIN_FILL_MS) => {
     const tk = await getToken(t.app);
-    t.advance(4000);
+    t.advance(wait);
     return [['tk', tk], ['src', 'call'], ...extra] as [string, string][];
   };
 
-  it('success → 303 to /thanks (Post/Redirect/Get); string scores are fine here', async () => {
-    const res = await submitForm(t.app, await fields([['score', '8'], ['drivers', 'price'], ['drivers', 'variety'], ['mobile', '۰۹۱۲۱۲۳۴۵۶۷'], ['contact', '1']]));
+  it('success → 303 to /thanks (Post/Redirect/Get); string values, empty ratings and several chips', async () => {
+    const res = await submitForm(t.app, await fields([
+      ['nps', '8'], ['reason', ''], ['r_quality', '4'], ['r_consistency', ''], ['r_price', '2'],
+      ['last_order', 'bit_late'], ['last_order', 'damaged_incomplete'], ['payment_fit', 'needs_flex'],
+      ['missing_product', ''], ['free_comment', ''], ['mobile', '۰۹۱۲۱۲۳۴۵۶۷'], ['contact_ok', '1'],
+    ]));
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe('/thanks');
-    expect(t.db.prepare('SELECT score, drivers, contact_ok, src FROM responses').get()).toEqual({
-      score: 8, drivers: '["price","variety"]', contact_ok: 1, src: 'call',
+    expect(t.db.prepare(`SELECT nps, reason, r_quality, r_consistency, r_ordering, r_price, last_order, payment_fit,
+      missing_product, free_comment, mobile, contact_ok, src, followup_status FROM responses`).get()).toEqual({
+      nps: 8, reason: null, r_quality: 4, r_consistency: null, r_ordering: null, r_price: 2,
+      last_order: '["bit_late","damaged_incomplete"]', payment_fit: 'needs_flex', missing_product: null, free_comment: null,
+      mobile: '09121234567', contact_ok: 1, src: 'call', followup_status: 'todo',
     });
   });
 
+  it('quick path works without JavaScript too', async () => {
+    const res = await submitForm(t.app, await fields([['nps', '10'], ['mobile', '09121234567']]));
+    expect(res.headers.location).toBe('/thanks');
+    expect(responses()).toBe(1);
+  });
+
   it('duplicate → 303 to /already', async () => {
-    await submitForm(t.app, await fields([['score', '9'], ['mobile', '09121234567']]));
-    const res = await submitForm(t.app, await fields([['score', '1'], ['mobile', '09121234567']]));
+    await submitForm(t.app, await fields([['nps', '9'], ['mobile', '09121234567']]));
+    const res = await submitForm(t.app, await fields([['nps', '1'], ['mobile', '09121234567']]));
+    expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe('/already');
   });
 
-  it('invalid input → 400 with the form re-rendered, values kept and the error shown', async () => {
-    const res = await submitForm(t.app, await fields([['score', '5'], ['comment', 'سلام'], ['mobile', '123']]));
+  it('invalid input → 400 with the form re-rendered on the first broken page, values kept, errors shown', async () => {
+    const res = await submitForm(t.app, await fields([
+      ['nps', '5'], ['reason', 'سلام'], ['r_quality', '4'], ['last_order', 'on_time_ok'], ['last_order', 'very_late'],
+      ['payment_fit', 'partial'], ['free_comment', 'یه حرف'], ['mobile', '123'],
+    ]));
     expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('id="score-5" value="5" checked');
-    expect(res.body).toContain('>سلام</textarea>');
-    expect(res.body).toContain('aria-invalid="true"');
-    expect(res.body).toMatch(/<p class="field-error" id="mobile-error" role="alert">/);
+    const html = res.body;
+    expect(html).toContain('data-start-page="3"'); // question 8 (page 3) comes before the mobile (page 4)
+    expect(html).toContain('id="nps-5" value="5" checked');
+    expect(html).toContain('class="reason is-open"');
+    expect(html).toContain('کجا کم گذاشتیم؟ رک بگید، کمک‌مون می‌کنه.'); // question 2 title for a 5
+    expect(html).toContain('>سلام</textarea>');
+    expect(html).toContain('id="r_quality-4" value="4" data-clearable checked');
+    expect(html).toContain('id="lo-on_time_ok" value="on_time_ok" checked');
+    expect(html).toContain('id="lo-very_late" value="very_late" checked');
+    expect(html).toContain('id="pf-partial" value="partial" data-clearable checked');
+    expect(html).toContain('>یه حرف</textarea>');
+    expect(html).toContain('<p class="field-error" id="last_order-error" role="alert">«سالم و به‌موقع» با گزینه‌های دیگه جور درنمیاد؛ یکی‌شون رو بردارید.</p>');
+    expect(html).toContain('<p class="field-error" id="mobile-error" role="alert">این شماره درست به نظر نمی‌رسه');
+    expect(html).toContain('value="123" aria-describedby="mobile-error privacy" aria-invalid="true"');
+    expect(responses()).toBe(0);
+  });
+
+  it('too fast → the form comes back on page 4 with the wait message, answers kept', async () => {
+    const res = await submitForm(t.app, await fields([['nps', '9'], ['mobile', '09121234567']], MIN_FILL_MS - 1));
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('data-start-page="4"');
+    expect(res.body).toContain(`<p class="form-error" id="form-error" role="alert">${t.config.survey.ui.errors.tooFast}</p>`);
+    expect(res.body).toContain('id="nps-9" value="9" checked');
+    expect(res.body).toContain('value="09121234567"');
+  });
+
+  it('a score outside 0–10 is caught here as well', async () => {
+    const res = await submitForm(t.app, await fields([['nps', '11'], ['mobile', '09121234567']]));
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('data-start-page="1"');
+    expect(res.body).toContain('<p class="field-error" id="nps-error" role="alert">');
   });
 });
 
 describe('POST /api/events (funnel)', () => {
-  const send = (payload: string) =>
-    t.app.inject({ method: 'POST', url: '/api/events', headers: { 'content-type': 'text/plain;charset=UTF-8' }, payload });
+  const send = (payload: unknown) =>
+    t.app.inject({
+      method: 'POST',
+      url: '/api/events',
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
+      payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    });
+  const events = () => t.db.prepare('SELECT type, nps, src FROM events ORDER BY id').all();
 
-  it('stores each (session, step) once, with the channel', async () => {
+  it('stores each (session, step) once with the channel; nps_selected keeps the latest score', async () => {
     const tk = await getToken(t.app, '?src=bale');
-    expect((await send(JSON.stringify({ tk, type: 'view', src: 'bale' }))).statusCode).toBe(204);
-    await send(JSON.stringify({ tk, type: 'view', src: 'bale' }));
-    await send(JSON.stringify({ tk, type: 'score_selected', src: 'bale' }));
-    expect(t.db.prepare('SELECT type, src FROM events ORDER BY id').all()).toEqual([
-      { type: 'view', src: 'bale' },
-      { type: 'score_selected', src: 'bale' },
+    expect((await send({ tk, type: 'view', src: 'bale' })).statusCode).toBe(204);
+    await send({ tk, type: 'view', src: 'bale' });
+    await send({ tk, type: 'nps_selected', nps: 4, src: 'bale' });
+    await send({ tk, type: 'nps_selected', nps: 8, src: 'bale' });
+    await send({ tk, type: 'page2_done', src: 'bale' });
+    await send({ tk, type: 'page2_done', src: 'bale' });
+    await send({ tk, type: 'page3_done', src: 'bale' });
+    expect(events()).toEqual([
+      { type: 'view', nps: null, src: 'bale' },
+      { type: 'nps_selected', nps: 8, src: 'bale' },
+      { type: 'page2_done', nps: null, src: 'bale' },
+      { type: 'page3_done', nps: null, src: 'bale' },
     ]);
   });
 
-  it('rejects unknown types, forged tokens and client-sent "submitted"', async () => {
+  it('the server adds "submitted" for the same session when the answer is saved', async () => {
+    const tk = await token('?src=wa');
+    await send({ tk, type: 'view', src: 'wa' });
+    await submitJson(t.app, { tk, nps: 9, mobile: '09121234567', src: 'wa' });
+    expect(t.db.prepare('SELECT COUNT(DISTINCT session_id) n FROM events').get()).toEqual({ n: 1 });
+    expect(events()).toEqual([
+      { type: 'view', nps: null, src: 'wa' },
+      { type: 'submitted', nps: null, src: 'wa' },
+    ]);
+  });
+
+  it('rejects unknown types, forged tokens, client-sent "submitted" and a score without a valid value', async () => {
     const tk = await getToken(t.app);
-    expect((await send(JSON.stringify({ tk, type: 'submitted' }))).statusCode).toBe(400);
-    expect((await send(JSON.stringify({ tk: 'x.y.z', type: 'view' }))).statusCode).toBe(400);
+    expect((await send({ tk, type: 'submitted' })).statusCode).toBe(400);
+    expect((await send({ tk, type: 'score_selected', nps: 5 })).statusCode).toBe(400);
+    expect((await send({ tk, type: 'nps_selected' })).statusCode).toBe(400);
+    expect((await send({ tk, type: 'nps_selected', nps: 11 })).statusCode).toBe(400);
+    expect((await send({ tk, type: 'nps_selected', nps: '5' })).statusCode).toBe(400);
+    expect((await send({ tk: 'x.y.z', type: 'view' })).statusCode).toBe(400);
     expect((await send('not json')).statusCode).toBe(400);
     expect(count(t.db, 'SELECT COUNT(*) n FROM events')).toBe(0);
   });
@@ -284,17 +553,24 @@ describe('test mode (day-before checklist)', () => {
     expect(testUrl).toBeTruthy();
 
     const page = await t.app.inject({ url: `/${testUrl}` });
-    expect(page.body).toContain('حالت آزمایشی');
+    expect(page.body).toContain(t.config.survey.ui.testBanner);
     const tk = /name="tk" value="([^"]+)"/.exec(page.body)![1]!;
-    t.advance(5000);
-    await t.app.inject({ method: 'POST', url: '/api/events', payload: JSON.stringify({ tk, type: 'view' }), headers: { 'content-type': 'text/plain' } });
-    const res = await submitJson(t.app, { tk, score: 2, mobile: '09121234567', src: 'sms' });
+    t.advance(MIN_FILL_MS);
+    await send(tk);
+    const res = await submitJson(t.app, { tk, ...FULL, nps: 2, src: 'sms' });
     expect(res.statusCode).toBe(201);
     // Same mobile again is fine in test mode.
-    expect((await submitJson(t.app, { tk, score: 3, mobile: '09121234567' })).statusCode).toBe(201);
+    expect((await submitJson(t.app, { tk, nps: 3, mobile: FULL.mobile })).statusCode).toBe(201);
     expect(t.db.prepare('SELECT kind, COUNT(*) n FROM responses GROUP BY kind').all()).toEqual([{ kind: 'test', n: 2 }]);
     expect(count(t.db, 'SELECT COUNT(*) n FROM events')).toBe(0);
+    expect(t.alerts).toHaveLength(2);
     expect(t.alerts.every((a) => a.test)).toBe(true);
+
+    function send(token: string) {
+      return t.app.inject({
+        method: 'POST', url: '/api/events', payload: JSON.stringify({ tk: token, type: 'view' }), headers: { 'content-type': 'text/plain' },
+      });
+    }
   });
 
   it('an expired or forged test link does not unlock the form', async () => {
@@ -307,12 +583,16 @@ describe('test mode (day-before checklist)', () => {
 describe('other public pages', () => {
   it('thanks / already / robots / healthz / 404', async () => {
     const thanks = await t.app.inject({ url: '/thanks' });
-    expect(thanks.body).toContain('ممنونیم 🙏');
+    expect(thanks.body).toContain('ممنونیم 🙏 نظرتون ثبت شد.');
+    expect(thanks.body).toContain('قول می‌دیم نتیجه‌ی این نظرسنجی و کارهایی که بر اساسش انجام می‌دیم رو باهاتون در میون بذاریم.');
     expect(thanks.body).toContain('href="https://sharifianshop.com"');
-    expect((await t.app.inject({ url: '/already' })).body).toContain('شما قبلاً نظرتان را ثبت کرده‌اید');
+    expect(thanks.body).toContain('سری به فروشگاه بزنید');
+    expect((await t.app.inject({ url: '/already' })).body).toContain('شما قبلاً نظرتون رو ثبت کردید، خیلی ممنون!');
     expect((await t.app.inject({ url: '/robots.txt' })).body).toContain('Disallow: /');
     expect((await t.app.inject({ url: '/healthz' })).json()).toEqual({ ok: true });
-    expect((await t.app.inject({ url: '/nope' })).statusCode).toBe(404);
+    const missing = await t.app.inject({ url: '/nope' });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.body).toContain(t.config.survey.ui.states.notFound);
     expect((await t.app.inject({ url: '/api/nope' })).json()).toEqual({ ok: false, error: 'not_found' });
   });
 
