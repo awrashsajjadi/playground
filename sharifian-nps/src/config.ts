@@ -21,7 +21,8 @@ export interface SurveyConfig {
   nps: { question: string; lowLabel: string; highLabel: string };
   /** Question 2: its title depends on the score. */
   reason: { titles: { promoter: string; passive: string; detractor: string }; rows: number; maxLength: number };
-  ratings: { title: string; hint: string; items: { key: RatingKey; label: string }[] };
+  /** `short`: the factor's name on the dashboard and report (optional; falls back to the label). */
+  ratings: { title: string; hint: string; items: { key: RatingKey; label: string; short?: string }[] };
   lastOrder: { question: string; options: OptionDef[] };
   paymentFit: { question: string; options: OptionDef[] };
   missingProduct: { question: string; placeholder: string; maxLength: number };
@@ -71,6 +72,8 @@ export interface AppConfig {
   backupDir: string;
   survey: SurveyConfig;
   themes: ThemeDef[];
+  /** Question-10 answers that name no product («نه»، «هیچی»…), from themes.json (D111). */
+  productStopwords: string[];
   warnings: string[];
 }
 
@@ -201,6 +204,9 @@ export function validateSurveyConfig(raw: unknown, errors: string[], file = 'sur
     if (items.some((it: { label?: unknown }) => typeof it?.label !== 'string' || !it.label.trim())) {
       errors.push(`${file}: متن یکی از ردیف‌های ratings.items خالی است.`);
     }
+    if (items.some((it: { short?: unknown }) => it?.short !== undefined && (typeof it.short !== 'string' || !it.short.trim() || it.short.length > 24))) {
+      errors.push(`${file}: short در ratings.items (نام کوتاه عامل) باید متن ۱ تا ۲۴ حرفی باشد.`);
+    }
     const keys = items.map((it: { key?: unknown }) => String(it?.key)).sort().join(',');
     if (keys !== [...RATING_KEYS].sort().join(',')) {
       errors.push(`${file}: کلیدهای ratings.items باید دقیقاً ${RATING_KEYS.join('، ')} باشند (هر کدام یک بار).`);
@@ -239,12 +245,30 @@ export function validateThemes(raw: unknown, errors: string[], file = 'themes.js
   return themes as ThemeDef[];
 }
 
-export function loadSurveyFiles(configDir: string): { survey: SurveyConfig; themes: ThemeDef[] } {
+export function validateProductStopwords(raw: unknown, errors: string[], file = 'themes.json'): string[] {
+  const list = (raw as { productStopwords?: unknown } | null)?.productStopwords;
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) {
+    errors.push(`${file}: productStopwords باید لیست متن باشد.`);
+    return [];
+  }
+  return list as string[];
+}
+
+export interface SurveyFiles {
+  survey: SurveyConfig;
+  themes: ThemeDef[];
+  productStopwords: string[];
+}
+
+export function loadSurveyFiles(configDir: string): SurveyFiles {
   const errors: string[] = [];
   const survey = validateSurveyConfig(readJson(resolve(configDir, 'survey.fa.json'), errors), errors);
-  const themes = validateThemes(readJson(resolve(configDir, 'themes.json'), errors), errors);
+  const themesRaw = readJson(resolve(configDir, 'themes.json'), errors);
+  const themes = validateThemes(themesRaw, errors);
+  const productStopwords = validateProductStopwords(themesRaw, errors);
   if (errors.length || !survey) throw new ConfigError(`تنظیمات نامعتبر:\n- ${errors.join('\n- ')}`);
-  return { survey, themes };
+  return { survey, themes, productStopwords };
 }
 
 function parseInstant(value: string | undefined, name: string, errors: string[]): Date | null {
@@ -338,7 +362,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, nowMs = Date.no
   const configDir = isAbsolute(configDirRaw) ? configDirRaw : resolve(ROOT_DIR, configDirRaw);
   const backupDir = env.BACKUP_DIR?.trim() || resolve(dirname(databasePath === ':memory:' ? resolve(ROOT_DIR, 'data/x') : databasePath), 'backups');
 
-  let files: { survey: SurveyConfig; themes: ThemeDef[] } | null = null;
+  let files: SurveyFiles | null = null;
   try {
     files = loadSurveyFiles(configDir);
   } catch (err) {
@@ -366,6 +390,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, nowMs = Date.no
     backupDir,
     survey: files.survey,
     themes: files.themes,
+    productStopwords: files.productStopwords,
     warnings,
   };
 }

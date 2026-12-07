@@ -1,4 +1,5 @@
 // Persian labels for admin screens and exports (survey-facing texts live in config/survey.fa.json).
+import type { Quadrant } from './insights.ts';
 import type { Category } from './nps.ts';
 
 export const CATEGORY_LABELS: Record<Category, string> = {
@@ -6,6 +7,17 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   passive: 'خنثی',
   detractor: 'منتقد',
 };
+
+/** Quadrant titles of the importance–performance matrix, word for word from the spec (§6.7). */
+export const QUADRANT_LABELS: Record<Quadrant, string> = {
+  urgent: 'اولویت فوری',
+  strength: 'نقطه‌ی قوت؛ حفظش کن',
+  deprioritise: 'فعلاً در اولویت نیست',
+  overinvested: 'احتمالاً بیش‌ازحد سرمایه‌گذاری شده',
+};
+
+/** The matrix warning, word for word from the spec (§6.7). */
+export const LOW_IMPORTANCE_SAMPLE = 'نمونه برای محاسبه‌ی اهمیت کم است';
 
 export const KIND_LABELS: Record<string, string> = {
   live: 'واقعی',

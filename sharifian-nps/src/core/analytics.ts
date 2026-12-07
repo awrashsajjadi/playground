@@ -177,6 +177,21 @@ export interface SegmentRow {
 
 export const UNKNOWN_KEY = '__unknown__';
 
+/** NPS of one group of rows; under 10 answers it is flagged «نمونه کم» (spec §6.10). */
+export function segmentRow(key: string, label: string, list: readonly Row[]): SegmentRow {
+  const s = summarize(list);
+  return {
+    key,
+    label,
+    n: s.n,
+    nps: s.nps,
+    moe: s.moe,
+    pctPromoters: s.pctPromoters,
+    pctDetractors: s.pctDetractors,
+    lowSample: s.n < LOW_SAMPLE,
+  };
+}
+
 /** NPS per group. Rows without a value go to one «نامشخص» bucket. Largest groups first. */
 export function groupNps(
   rows: readonly Row[],
@@ -191,19 +206,7 @@ export function groupNps(
     else groups.set(key, [r]);
   }
   return [...groups.entries()]
-    .map(([key, list]) => {
-      const s = summarize(list);
-      return {
-        key,
-        label: key === UNKNOWN_KEY ? 'نامشخص' : labelOf(key),
-        n: s.n,
-        nps: s.nps,
-        moe: s.moe,
-        pctPromoters: s.pctPromoters,
-        pctDetractors: s.pctDetractors,
-        lowSample: s.n < LOW_SAMPLE,
-      };
-    })
+    .map(([key, list]) => segmentRow(key, key === UNKNOWN_KEY ? 'نامشخص' : labelOf(key), list))
     .sort((a, b) => (a.key === UNKNOWN_KEY ? 1 : 0) - (b.key === UNKNOWN_KEY ? 1 : 0) || b.n - a.n || a.label.localeCompare(b.label, 'fa'));
 }
 

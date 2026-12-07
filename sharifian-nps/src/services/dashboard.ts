@@ -4,11 +4,16 @@ import {
   histogram, median, selectQuotes, summarize, themeBreakdown, toDayKey, type Filters, type Row,
 } from '../core/analytics.ts';
 import { RATING_KEYS, type Ratings } from '../core/answers.ts';
+import { matrixView, ratingPct } from '../core/charts.ts';
 import { faDayMonth, faFullDateTime, faNumericDate, faWeekdayDate } from '../core/date.ts';
 import { faDigits } from '../core/fa.ts';
 import { parseAnswers } from '../core/followup.ts';
-import { CATEGORY_LABELS } from '../core/labels.ts';
-import type { Category } from '../core/nps.ts';
+import {
+  callSummary, csat, dropouts, factorStats, importancePerformance, MATRIX_MIN_N, priorities, requestedProducts,
+  shareBreakdown, shippingAnalysis, shippingProblemRate,
+} from '../core/insights.ts';
+import { CATEGORY_LABELS, LOW_IMPORTANCE_SAMPLE, QUADRANT_LABELS } from '../core/labels.ts';
+import { CATEGORIES, type Category } from '../core/nps.ts';
 import type { AppContext } from '../context.ts';
 import type { ResponseRow } from '../db/repo.ts';
 
@@ -24,6 +29,26 @@ export const CHART_COLORS = {
   text: '#1c1917',
   muted: '#6f6a63',
 } as const;
+
+/**
+ * Question 9 options in the colors of the NPS categories, which share its order from good to bad:
+ * «کاملاً» green, «تا حدی» gray, «بیشتر انعطاف لازم داره» orange. Already validated as a set (D140).
+ */
+export const PAYMENT_COLORS: Record<string, string> = {
+  full: CHART_COLORS.promoter,
+  partial: CHART_COLORS.passive,
+  needs_flex: CHART_COLORS.detractor,
+};
+
+/** How each drop-out step reads under the funnel: the furthest page the visitor finished. */
+export const DROPOUT_LABELS: Record<string, string> = {
+  nps_selected: 'فقط امتیاز داد',
+  page2_done: 'تا صفحه‌ی ۲',
+  page3_done: 'تا صفحه‌ی ۳',
+};
+
+/** Requested products shown before the «بقیه» fold. */
+export const PRODUCTS_SHOWN = 15;
 
 export const FUNNEL_LABELS: Record<string, string> = {
   view: 'بازدید',
@@ -158,6 +183,27 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const hist = histogram(rows);
   const categoryOf = (score: number): Category => (score >= 9 ? 'promoter' : score >= 7 ? 'passive' : 'detractor');
 
+  // Row 3 — «چرا؟»
+  const shortLabel = new Map(survey.ratings.items.map((i) => [i.key, i.short ?? i.label]));
+  const fullLabel = new Map(survey.ratings.items.map((i) => [i.key, i.label]));
+  const factors = factorStats(rows, (k) => shortLabel.get(k) ?? k);
+  const matrix = importancePerformance(factors);
+  const paymentIds = survey.paymentFit.options.map((o) => o.id);
+  const payment = (keyOf: (r: Row) => string | null, labelOf?: (k: string) => string, order?: readonly string[]) =>
+    shareBreakdown(rows, (r) => r.paymentFit, paymentIds, keyOf, labelOf, order).map((g) => ({
+      ...g,
+      // Widths of the 100% bar; labels only where the segment is wide enough to hold one.
+      segments: survey.paymentFit.options.map((o) => ({
+        id: o.id,
+        label: o.label,
+        count: g.counts[o.id] ?? 0,
+        share: g.shares[o.id] ?? 0,
+        color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive,
+      })),
+    }));
+  const products = requestedProducts(rows, config.productStopwords);
+  const funnelEvents = filterEvents(events, filters);
+
   return {
     now,
     generatedAt: faFullDateTime(now),
@@ -181,10 +227,50 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
       const m = median(durations);
       return m === null ? null : Math.round(m / 1000);
     })(),
+    csat: csat(rows),
+    shippingProblems: shippingProblemRate(rows),
     histogram: hist.map((count, score) => ({ score, count, category: categoryOf(score) })),
     trend: trend.map((p) => ({ ...p, label: faDayMonth(`${p.day}T12:00:00+03:30`) })),
     channels: groupNps(rows, (r) => r.src, (k) => survey.channels[k] ?? k),
-    funnel: funnel(filterEvents(events, filters)).map((s) => ({ ...s, label: FUNNEL_LABELS[s.key] ?? s.key })),
+    funnel: funnel(funnelEvents).map((s) => ({ ...s, label: FUNNEL_LABELS[s.key] ?? s.key })),
+    dropouts: (() => {
+      const x = dropouts(funnelEvents);
+      return { ...x, byStep: x.byStep.map((b) => ({ ...b, label: DROPOUT_LABELS[b.key] ?? b.key })) };
+    })(),
+    factors: factors.map((f) => ({
+      ...f,
+      fullLabel: fullLabel.get(f.key) ?? f.label,
+      barPct: f.mean === null ? 0 : ratingPct(f.mean),
+      dots: CATEGORIES.filter((c) => f.byCategory[c].mean !== null).map((c) => ({
+        category: c,
+        label: CATEGORY_LABELS[c],
+        n: f.byCategory[c].n,
+        mean: f.byCategory[c].mean as number,
+        pct: ratingPct(f.byCategory[c].mean as number),
+      })),
+    })),
+    matrix: {
+      ...matrix,
+      minRequired: MATRIX_MIN_N,
+      warning: LOW_IMPORTANCE_SAMPLE,
+      view: matrixView(matrix, QUADRANT_LABELS),
+      quadrantLabels: QUADRANT_LABELS,
+      priorities: priorities(matrix.points),
+    },
+    shipping: shippingAnalysis(rows, survey.lastOrder.options),
+    payment: {
+      options: survey.paymentFit.options.map((o) => ({ ...o, color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive })),
+      byTier: payment((r) => r.tier, (k) => `سطح ${k}`, TIERS),
+      // The «همه» row is already the first row of the tier breakdown.
+      byType: payment((r) => r.customerType).slice(1),
+    },
+    products: {
+      ...products,
+      max: products.products[0]?.count ?? 0,
+      shown: products.products.slice(0, PRODUCTS_SHOWN),
+      rest: products.products.slice(PRODUCTS_SHOWN),
+    },
+    calls: callSummary(rows, survey.followup.questions),
     themes,
     segments: [
       { id: 'city', title: 'شهر', rows: groupNps(rows, (r) => r.city) },
