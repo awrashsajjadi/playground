@@ -1,5 +1,5 @@
 <% /* NPS per group: label, n, signed NPS, diverging bar (positive grows left = RTL "forward"), margin of error. */ %>
-<div class="table-scroll"><table class="nps-table">
+<div class="table-scroll" tabindex="0" role="region" aria-label="NPS به تفکیک <%= it.title %>"><table class="nps-table">
 <thead><tr><th scope="col"><%= it.title %></th><th scope="col" class="num">تعداد</th><th scope="col" class="num">NPS</th><th scope="col" class="bar-col"><span class="sr-only">نمودار</span></th><th scope="col" class="num">± خطا</th></tr></thead>
 <tbody>
 <% for (const r of it.rows) { %><tr<%~ r.lowSample ? ' class="low"' : '' %>>

@@ -17,19 +17,28 @@ export class RateLimiter {
     this.windowMs = windowMs;
   }
 
+  /** Counts this call and says whether it is within the limit. */
   hit(key: string, now: number): LimitResult {
+    const result = this.check(key, now);
+    if (result.ok && this.limit > 0) {
+      const list = this.hits.get(key);
+      if (list) list.push(now);
+      else this.hits.set(key, [now]);
+    }
+    return result;
+  }
+
+  /** Whether `key` is still within the limit, without counting this call. */
+  check(key: string, now: number): LimitResult {
     if (this.limit <= 0) return { ok: true, retryAfterSec: 0 };
     if (++this.calls % 1000 === 0) this.prune(now);
-
     const since = now - this.windowMs;
     const recent = (this.hits.get(key) ?? []).filter((t) => t > since);
+    this.hits.set(key, recent);
     if (recent.length >= this.limit) {
-      this.hits.set(key, recent);
       const oldest = recent[0] ?? now;
       return { ok: false, retryAfterSec: Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000)) };
     }
-    recent.push(now);
-    this.hits.set(key, recent);
     return { ok: true, retryAfterSec: 0 };
   }
 

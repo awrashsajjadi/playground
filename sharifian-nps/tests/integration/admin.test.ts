@@ -83,14 +83,20 @@ describe('admin authentication', () => {
     await prod.app.close();
   });
 
-  it('rate-limits password guessing (10 per 15 minutes per IP)', async () => {
-    const attempt = () =>
+  it('rate-limits password guessing (10 wrong passwords per 15 minutes per IP); right ones do not count (D142)', async () => {
+    const attempt = (password: string) =>
       t.app.inject({
         method: 'POST', url: '/admin/login', remoteAddress: '198.51.100.7',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'password=guess',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams({ password }).toString(),
       });
-    for (let i = 0; i < 10; i++) expect((await attempt()).statusCode).toBe(401);
-    expect((await attempt()).statusCode).toBe(429);
+    // A whole team behind one office IP logging in on every device is fine.
+    for (let i = 0; i < 12; i++) expect((await attempt(PASSWORD)).statusCode).toBe(303);
+    for (let i = 0; i < 10; i++) expect((await attempt('guess')).statusCode).toBe(401);
+    expect((await attempt('guess')).statusCode).toBe(429);
+    // Once blocked, even the right password waits, so guessing cannot go on.
+    expect((await attempt(PASSWORD)).statusCode).toBe(429);
+    t.advance(15 * 60_000 + 1000);
+    expect((await attempt(PASSWORD)).statusCode).toBe(303);
   });
 
   it('POST with a missing or wrong CSRF token → 403', async () => {

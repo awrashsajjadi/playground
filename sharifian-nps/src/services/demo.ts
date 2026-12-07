@@ -301,7 +301,9 @@ export function seedDemo(
         if (!chance(0.1)) {
           const pProblem = clamp(0.22 - 0.1 * z + (customer?.city === 'اهواز' ? 0.3 : 0), 0.04, 0.85);
           if (chance(pProblem)) {
-            const [delay] = weighted<readonly [string | null, number]>([['bit_late', 55], ['very_late', 25], [null, 20]]);
+            // The less satisfied, the worse the delay: «خیلی دیر» comes mostly from unhappy customers.
+            const veryLate = clamp(25 - 20 * z, 4, 60);
+            const [delay] = weighted<readonly [string | null, number]>([['bit_late', 55], ['very_late', veryLate], [null, 20]]);
             lastOrder = delay ? [delay] : [];
             if (!delay || chance(0.2)) lastOrder.push(DAMAGED_ID);
           } else {

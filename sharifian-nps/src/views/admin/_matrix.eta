@@ -1,0 +1,40 @@
+<% /* Importance–performance matrix (§6.7). Positioned in percent, so the text keeps its size at any width.
+   RTL like the other charts: low performance on the right, so «اولویت فوری» is the top-right quadrant (D139).
+   One color with numbered dots and direct labels; the quadrant titles sit in strips above and below the plot,
+   so no dot can cover them (D141). The table view repeats every value. */ %>
+<% const m = it.m, h = it.h, v = it.view, q = m.quadrantLabels; %>
+<% const edge = (pct) => (pct <= 0.01 ? ' edge-start' : pct >= 99.99 ? ' edge-end' : ''); %>
+<% const tip = (p) => `${p.label} — عملکرد ${h.faNumber(p.mean, 2)} از ۵، اهمیت ${h.faNumber(p.importance, 2)}، n = ${h.faNumber(p.n)} — ${q[p.quadrant]}`; %>
+<% if (!v) { %><p class="empty">هنوز داده‌ی کافی برای ماتریس نیست: هر عامل دست‌کم ۵ نمره‌ی متفاوت لازم دارد.</p><% } else { %>
+<% if (m.lowSample) { %><p class="warn-note" role="note"><span aria-hidden="true">⚠ </span><%= m.warning %> (کمترین تعداد نمره‌ی یک عامل: <%= h.faNumber(m.minN) %>؛ دست‌کم <%= h.faNumber(m.minRequired) %> لازم است).</p><% } %>
+<div class="ipa">
+<p class="ipa-y-title"><span aria-hidden="true">↑ </span>اهمیت: همبستگی اسپیرمن نمره‌ی عامل با امتیاز NPS</p>
+<div class="ipa-body">
+<div class="ipa-band ipa-band-top" aria-hidden="true"><span class="ipa-ql ipa-ql-urgent" style="width:<%= v.midRight %>%"><%= q.urgent %></span><span class="ipa-ql ipa-ql-strength" style="width:<%= 100 - v.midRight %>%"><%= q.strength %></span></div>
+<div class="ipa-y-ticks" aria-hidden="true"><% for (const t of v.yTicks) { %><span class="<%= edge(t.top) %>" style="top:<%= t.top %>%"><bdi dir="ltr"><%= h.faNumber(t.value, 1) %></bdi></span><% } %></div>
+<div class="ipa-plot" role="img" aria-label="ماتریس اهمیت–عملکرد <%= h.faNumber(v.points.length) %> عامل. <%= v.points.map(tip).join('. ') %>.">
+<span class="ipa-quad-urgent" style="right:0;top:0;width:<%= v.midRight %>%;height:<%= v.midTop %>%"></span>
+<% for (const t of v.yTicks) { %><span class="ipa-gy" style="top:<%= t.top %>%"></span><% } %>
+<% for (const t of v.xTicks) { %><span class="ipa-gx" style="right:<%= t.right %>%"></span><% } %>
+<span class="ipa-mid-v" style="right:<%= v.midRight %>%"></span>
+<span class="ipa-mid-h" style="top:<%= v.midTop %>%"></span>
+<% for (const p of v.points) { %><span class="ipa-pt" style="right:<%= p.right %>%;top:<%= p.top %>%" title="<%= tip(p) %>"><span class="ipa-dot"><%= h.fa(p.no) %></span><span class="ipa-label ipa-label-<%= p.side %>"><%= p.label %></span></span>
+<% } %></div>
+<div class="ipa-x-ticks" aria-hidden="true"><% for (const t of v.xTicks) { %><span class="<%= edge(t.right) %>" style="right:<%= t.right %>%"><%= h.faNumber(t.value, 1) %></span><% } %></div>
+<div class="ipa-band ipa-band-bottom" aria-hidden="true"><span class="ipa-ql ipa-ql-deprioritise" style="width:<%= v.midRight %>%"><%= q.deprioritise %></span><span class="ipa-ql ipa-ql-overinvested" style="width:<%= 100 - v.midRight %>%"><%= q.overinvested %></span></div>
+</div>
+<p class="ipa-x-title">عملکرد: میانگین نمره‌ی ۱ تا ۵ <span aria-hidden="true">← بهتر</span></p>
+</div>
+<p class="chart-note">خط‌چین‌ها میانگین عملکرد (<%= h.faNumber(m.midX, 2) %>) و میانگین اهمیت (<bdi dir="ltr"><%= h.faNumber(m.midY, 2) %></bdi>) عامل‌های روی نمودارند، نه وسط مقیاس. پس ربع‌ها نسبی‌اند: «پایین» یعنی پایین‌تر از بقیه‌ی عامل‌ها.</p>
+<ol class="ipa-key" aria-hidden="true"><% for (const p of v.points) { %><li><%= p.label %></li><% } %></ol>
+<% if (it.table !== false) { %><details class="table-view"<%~ it.tableOpen ? ' open' : '' %>><summary>جدول داده</summary><div class="table-scroll" tabindex="0" role="region" aria-label="جدول ماتریس اهمیت–عملکرد"><table class="ipa-table">
+<thead><tr><th scope="col" class="num">#</th><th scope="col">عامل</th><th scope="col" class="num">عملکرد</th><th scope="col" class="num">اهمیت</th><th scope="col" class="num">n</th><th scope="col">ربع</th></tr></thead>
+<tbody><% for (const p of v.points) { %><tr<%~ p.quadrant === 'urgent' ? ' class="urgent"' : '' %>><td class="num"><%= h.fa(p.no) %></td><th scope="row"><%= p.label %></th><td class="num"><%= h.faNumber(p.mean, 2) %></td><td class="num"><bdi dir="ltr"><%= h.faNumber(p.importance, 2) %></bdi></td><td class="num"><%= h.faNumber(p.n) %></td><td><%= q[p.quadrant] %></td></tr>
+<% } %></tbody>
+</table></div></details><% } %>
+<% if (m.excluded.length) { %><p class="chart-note">بیرون از ماتریس: <%= m.excluded.map((f) => f.label).join('، ') %> (کمتر از ۵ نمره، یا همه‌ی نمره‌ها یکسان؛ پس همبستگی‌ای نمی‌شود حساب کرد).</p><% } %>
+<% if (it.priorities !== false && m.priorities.length) { %><h3><%= it.prioritiesTitle || 'سه اولویت' %></h3>
+<ol class="priorities"><% for (const p of m.priorities) { %><li><strong><%= p.label %></strong> — <%= q[p.quadrant] %> <small class="muted">(عملکرد <%= h.faNumber(p.mean, 1) %>، اهمیت <bdi dir="ltr"><%= h.faNumber(p.importance, 2) %></bdi>)</small></li>
+<% } %></ol>
+<p class="chart-note">ترتیب: رتبه‌ی اهمیت به‌علاوه‌ی رتبه‌ی ضعف عملکرد؛ هرچه کمتر، فوری‌تر. اگر ربع «<%= q.urgent %>» سه عامل نداشته باشد، عامل بعدی با برچسب ربع خودش می‌آید.</p><% } %>
+<% } %>

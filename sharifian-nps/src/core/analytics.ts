@@ -272,7 +272,8 @@ export function quoteText(r: Pick<Row, 'reason' | 'freeComment'>): string | null
 export function selectQuotes(rows: readonly Row[], limit = 10): (Row & { quote: string })[] {
   const seen = new Set<string>();
   const usable: (Row & { quote: string })[] = [];
-  for (const r of rows) {
+  // Starred rows go first, so when two responses say the same thing the starred one is the copy that is kept.
+  for (const r of [...rows].sort((a, b) => Number(b.featured) - Number(a.featured))) {
     const quote = quoteText(r);
     const key = quote ? normalizeFa(quote) : '';
     if (!quote || seen.has(key)) continue;

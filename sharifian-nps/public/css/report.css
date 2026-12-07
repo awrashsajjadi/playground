@@ -28,14 +28,29 @@ body { margin: 0; background: #ece8e1; color: var(--text); font: 400 13px/1.7 Va
 .r-head h1 { margin: 0; font-size: 19px; color: var(--brand); }
 .r-head p { margin: 2px 0 0; color: var(--muted); }
 
-.r-kpis { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.r-kpis { display: grid; grid-template-columns: 1.2fr repeat(5, 1fr); gap: 6px; margin-bottom: 8px; }
 .r-kpis > div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
 .r-kpis span { color: var(--muted); font-size: 12px; }
-.r-kpis strong { font-size: 22px; line-height: 1.4; }
+.r-kpis strong { font-size: 20px; line-height: 1.4; }
+.r-kpis strong small { font-size: 12px; font-weight: 400; }
+.r-split { list-style: none; margin: 2px 0 0; padding: 0; font-size: 12px; line-height: 1.55; }
+.r-split li { display: flex; align-items: center; }
+.r-split b { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .r-kpis small { color: var(--muted); font-size: 11px; }
 .r-hero strong { font-size: 40px; line-height: 1.15; text-align: right; }
 
 .r-block { margin: 8px 0; break-inside: avoid; }
+.r-title { font-size: 16px; color: var(--brand); margin: 14px 0 4px; break-after: avoid; }
+.r-panel { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; break-inside: avoid; }
+.r-panel h2 { font-size: 14px; margin: 0 0 4px; }
+.r-panel h2 small { font-size: 11px; font-weight: 400; }
+.r-why { display: grid; grid-template-columns: 1.55fr 1fr; gap: 10px; margin: 0 0 8px; break-inside: avoid; }
+.r-ipa .ipa { --ipa-h: 230px; }
+.r-urgent .priorities { padding-inline-start: 20px; }
+.r-urgent .priorities li { margin-bottom: 6px; }
+.r-grid > .r-panel { margin: 0; }
+.hbars li { font-size: 12px; }
+.star-mark { color: #a16207; }
 .r-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
 .r-chart { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; break-inside: avoid; }
 .r-chart figcaption { font-weight: 700; margin-bottom: 4px; }
@@ -45,8 +60,8 @@ body { margin: 0; background: #ece8e1; color: var(--text); font: 400 13px/1.7 Va
 
 .segbar { display: flex; height: 26px; gap: 2px; margin: 2px 0 6px; }
 .seg { display: flex; align-items: center; border-radius: 4px; color: #fff; font-weight: 700; padding: 0 8px; white-space: nowrap; }
-.seg-detractor { background: var(--c-detractor); }
-.seg-passive { background: var(--c-passive); }
+.seg-detractor { background: var(--c-detractor); color: var(--text); }
+.seg-passive { background: var(--c-passive); color: var(--text); }
 .seg-promoter { background: var(--c-promoter); }
 .seg-empty { flex: 1; background: var(--grid); }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; padding: 0; color: var(--muted); }

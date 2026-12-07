@@ -1,6 +1,8 @@
 // Test server for E2E and load tests: real HTTP server, throwaway database, open survey window,
 // plus a fake Bale Bot API on PORT+1 that records alerts (GET /received returns them as JSON).
+// SEED_DEMO=1 fills it with the demo data first, so the dashboard has every section to show.
 import { createServer } from 'node:http';
+import { seedDemo } from '../src/services/demo.ts';
 import { buildClient } from './build-client.ts';
 import { startTestServer } from './test-server.ts';
 
@@ -34,6 +36,10 @@ const server = await startTestServer({
   ...(process.env.SURVEY_OPENS_AT ? { SURVEY_OPENS_AT: process.env.SURVEY_OPENS_AT } : {}),
   ...(process.env.SURVEY_CLOSES_AT ? { SURVEY_CLOSES_AT: process.env.SURVEY_CLOSES_AT } : {}),
 }, port);
+if (process.env.SEED_DEMO === '1') {
+  const demo = seedDemo(server.db, server.config);
+  console.log(`demo data: ${demo.customers} customers, ${demo.responses} responses`);
+}
 console.log(`test server ready on ${server.url} (fake Bale on http://127.0.0.1:${balePort})`);
 
 const stop = async () => {

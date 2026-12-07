@@ -76,13 +76,17 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/admin/login', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const next = safeNext(body.next);
-    const limit = ctx.loginLimiter.hit(ipHash(secret, req.ip), ctx.now().getTime());
+    // Only wrong passwords count (D142): staff behind one office IP can log in on every device, and once the
+    // limit is reached even the right password waits, so guessing cannot continue.
+    const key = ipHash(secret, req.ip);
+    const limit = ctx.loginLimiter.check(key, ctx.now().getTime());
     if (!limit.ok) {
       const minutes = faDigits(Math.ceil(limit.retryAfterSec / 60));
       reply.code(429).header('retry-after', String(limit.retryAfterSec));
       return page(req, reply, 'login', { next, error: `تلاش‌های زیادی انجام شد. ${minutes} دقیقه‌ی دیگر دوباره امتحان کنید.` });
     }
     if (typeof body.password !== 'string' || !safeEqual(body.password, config.adminPassword)) {
+      ctx.loginLimiter.hit(key, ctx.now().getTime());
       reply.code(401);
       return page(req, reply, 'login', { next, error: 'رمز اشتباه است.' });
     }

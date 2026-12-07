@@ -17,6 +17,9 @@
 </form>
 <p class="refresh muted small"><span>آخرین به‌روزرسانی: <%= d.generatedAt %></span> · <label class="check"><input type="checkbox" id="auto-refresh" checked> به‌روزرسانی خودکار هر ۶۰ ثانیه</label></p>
 
+<nav class="jump" aria-label="بخش‌های داشبورد"><a href="#campaign">NPS و کمپین</a><a href="#why">چرا؟</a><a href="#voice">صدای مشتری</a><a href="#followups">صف پیگیری</a><a href="#calls">خلاصه‌ی تماس‌ها</a></nav>
+
+<% const pct = (v) => (v === null ? '—' : h.faPercent(v / 100)); const c = d.csat, sp = d.shippingProblems; %>
 <section class="kpi-row" aria-label="شاخص‌های اصلی">
 <div class="kpi kpi-hero">
 <span class="kpi-label">NPS</span>
@@ -24,11 +27,17 @@
 <span class="kpi-sub"><% if (s.moe !== null) { %>حاشیه‌ی خطا ۹۵٪: <bdi dir="ltr">± <%= h.faNumber(s.moe, 1) %></bdi> · <% } %>n = <%= h.faNumber(s.n) %></span>
 </div>
 <div class="kpi"><span class="kpi-label">پاسخ‌ها / مشتریان لیست</span><strong class="kpi-value"><%= h.faNumber(s.n) %> <small>از <%= h.faNumber(d.customers) %></small></strong><span class="kpi-sub">نرخ پاسخ (مچ‌شده): <%= d.responseRate === null ? '—' : h.faPercent(d.responseRate) %></span></div>
-<div class="kpi"><span class="kpi-label">میانگین امتیاز</span><strong class="kpi-value"><%= s.mean === null ? '—' : h.faNumber(s.mean, 1) %></strong><span class="kpi-sub">از ۱۰</span></div>
+<div class="kpi"><span class="kpi-label">سهم سه دسته</span><ul class="kpi-split">
+<li><i class="sw sw-promoter"></i>مروج<strong><%= pct(s.pctPromoters) %></strong></li>
+<li><i class="sw sw-passive"></i>خنثی<strong><%= pct(s.pctPassives) %></strong></li>
+<li><i class="sw sw-detractor"></i>منتقد<strong><%= pct(s.pctDetractors) %></strong></li>
+</ul></div>
+<div class="kpi"><span class="kpi-label">CSAT کلی</span><strong class="kpi-value"><%= c.mean === null ? '—' : h.faNumber(c.mean, 1) %> <small>از ۵</small></strong><span class="kpi-sub">میانگین <%= h.faNumber(c.ratings) %> نمره از <%= h.faNumber(c.responses) %> پاسخ</span></div>
+<div class="kpi"><span class="kpi-label">نرخ مشکل ارسال</span><strong class="kpi-value"><%= sp.rate === null ? '—' : h.faPercent(sp.rate) %></strong><span class="kpi-sub"><%= h.faNumber(sp.problems) %> از <%= h.faNumber(sp.answered) %> پاسخ به سؤال ۸</span></div>
 <div class="kpi<%= d.todo > 0 ? ' kpi-alert' : '' %>"><span class="kpi-label">پیگیری‌های انجام‌نشده</span><strong class="kpi-value"><% if (d.todo > 0) { %><span aria-hidden="true">⚠ </span><% } %><%= h.faNumber(d.todo) %></strong><span class="kpi-sub"><%= d.overdue > 0 ? h.faNumber(d.overdue) + ' مورد بیش از ۴۸ ساعت' : 'همه در مهلت ۴۸ ساعت' %></span></div>
-<div class="kpi"><span class="kpi-label">میانه‌ی زمان تکمیل</span><strong class="kpi-value"><%= d.medianSeconds === null ? '—' : h.faNumber(d.medianSeconds) %> <small>ثانیه</small></strong><span class="kpi-sub">هدف: کمتر از ۶۰ ثانیه</span></div>
 </section>
 
+<h2 class="section-title" id="campaign">NPS و کمپین</h2>
 <section class="card">
 <h2>سهم دسته‌ها</h2>
 <%~ include('./_segbar', { s, h, labels: d.chart.labels }) %>
@@ -55,7 +64,7 @@
 <%~ include('./_nps-table', { rows: d.channels, title: 'کانال', h }) %>
 </section>
 
-<section class="card">
+<section class="card" id="funnel">
 <h2>قیف تکمیل فرم</h2>
 <p class="muted small">فقط فیلتر تاریخ و کانال روی قیف اعمال می‌شود؛ رویدادها داده‌ی مشتری ندارند.</p>
 <ol class="funnel">
@@ -66,22 +75,87 @@
 <span class="f-note"><%= step.ofFirst === null ? '' : h.faPercent(step.ofFirst) + ' از بازدید' %><% if (step.dropFromPrev !== null) { %> · ریزش <%= h.faPercent(Math.max(0, step.dropFromPrev)) %><% } %></span>
 </li><% }) %>
 </ol>
+<% const x = d.dropouts; %>
+<div class="dropouts">
+<h3>کسانی که وسط راه رفتند</h3>
+<% if (x.n) { %><p><%= h.faNumber(x.n) %> نفر امتیاز دادند ولی ثبت نکردند. میانگین امتیازشان <strong><%= h.faNumber(x.mean, 1) %></strong> از ۱۰ است و NPS آن‌ها <strong><bdi dir="ltr"><%= h.faSigned(x.nps) %></bdi></strong>. این‌ها در NPS اصلی حساب نمی‌شوند.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="ریزش به تفکیک آخرین قدم"><table class="mini">
+<thead><tr><th scope="col">آخرین قدم</th><th scope="col" class="num">تعداد</th><th scope="col" class="num">میانگین امتیاز</th></tr></thead>
+<tbody><% for (const b of x.byStep) { %><tr><th scope="row"><%= b.label %></th><td class="num"><%= h.faNumber(b.n) %></td><td class="num"><%= b.mean === null ? '—' : h.faNumber(b.mean, 1) %></td></tr><% } %></tbody>
+</table></div>
+<% } else { %><p class="muted">هنوز کسی وسط راه نرفته است.</p><% } %>
+<p class="muted small">میانه‌ی زمان تکمیل فرم: <%= d.medianSeconds === null ? '—' : h.faNumber(d.medianSeconds) + ' ثانیه' %> · هدف: کمتر از ۲ دقیقه</p>
+</div>
 </section>
 </div>
 
-<h2 class="section-title">چرا؟</h2>
-<figure class="card chart-card">
-<figcaption><h2>موضوع‌های متن نظرها</h2><p class="muted small">برچسب‌گذاری «دلیل امتیاز» و «حرف آخر» با کلیدواژه‌های <code>config/themes.json</code>.</p><ul class="legend"><li><i class="sw sw-detractor"></i>منتقد</li><li><i class="sw sw-passive"></i>خنثی</li><li><i class="sw sw-promoter"></i>مروج</li></ul></figcaption>
-<div class="chart-box chart-box-tall"><canvas id="ch-themes" role="img" aria-label="فراوانی موضوع‌ها به تفکیک دسته"></canvas></div>
-<details class="table-view"><summary>جدول داده</summary><table><tr><th>موضوع</th><th>منتقد</th><th>خنثی</th><th>مروج</th><th>جمع</th></tr><% for (const x of d.themes) { %><tr><td><%= x.label %></td><td><%= h.faNumber(x.detractor) %></td><td><%= h.faNumber(x.passive) %></td><td><%= h.faNumber(x.promoter) %></td><td><%= h.faNumber(x.total) %></td></tr><% } %></table></details>
-</figure>
+<h2 class="section-title" id="why">چرا؟</h2>
+<div class="grid-2 cols">
+<div class="col">
+<section class="card" id="factors">
+<h2>میانگین پنج عامل</h2>
+<p class="chart-note">نمره‌ی ۱ تا ۵ صفحه‌ی ۲. n تعداد کسانی است که آن عامل را نمره داده‌اند.</p>
+<%~ include('./_factors', { factors: d.factors, h }) %>
+</section>
 
-<section class="card">
+<section class="card" id="matrix">
+<h2>ماتریس اهمیت–عملکرد</h2>
+<%~ include('./_matrix', { m: d.matrix, view: d.matrix.view, h }) %>
+</section>
+</div>
+
+<div class="col">
+<section class="card" id="shipping">
+<h2>ارسال <span class="muted small">— سؤال ۸</span></h2>
+<p class="chart-note"><%= h.faNumber(d.shipping.answered) %> نفر به این سؤال جواب داده‌اند. چندانتخابی است، پس جمع درصدها می‌تواند از ۱۰۰ بیشتر شود.</p>
+<%~ include('./_hbars', { items: d.shipping.distribution, h }) %>
+<h3>NPS هر گروه</h3>
+<p class="chart-note">گروه‌ها هم‌پوشانی دارند: کسی که «یه کم دیر» و «ناقص» زده، در هر دو ردیف هست.</p>
+<%~ include('./_nps-table', { rows: d.shipping.groups, title: 'گروه', h }) %>
+</section>
+
+<section class="card" id="payment">
+<h2>شرایط پرداخت <span class="muted small">— سؤال ۹</span></h2>
+<ul class="legend chart-legend"><% for (const o of d.payment.options) { %><li><i class="sw" style="background:<%= o.color %>"></i><%= o.label %></li><% } %></ul>
+<h3>به تفکیک سطح (Tier)</h3>
+<%~ include('./_stack100', { rows: d.payment.byTier, h }) %>
+<h3>به تفکیک نوع مشتری</h3>
+<% if (d.payment.byType.length) { %><%~ include('./_stack100', { rows: d.payment.byType, h }) %><% } else { %><p class="empty">هنوز جوابی نیست.</p><% } %>
+<details class="table-view"><summary>جدول داده</summary><div class="table-scroll" tabindex="0" role="region" aria-label="جدول شرایط پرداخت"><table>
+<thead><tr><th scope="col">گروه</th><th scope="col">n</th><% for (const o of d.payment.options) { %><th scope="col"><%= o.label %></th><% } %></tr></thead>
+<tbody><% for (const g of [...d.payment.byTier, ...d.payment.byType]) { %><tr><th scope="row"><%= g.label %></th><td><%= h.faNumber(g.n) %></td><% for (const seg of g.segments) { %><td><%= h.faNumber(seg.count) %> <small class="muted">(<%= g.n ? h.faPercent(seg.share) : '—' %>)</small></td><% } %></tr><% } %></tbody>
+</table></div></details>
+</section>
+</div>
+</div>
+
+<section class="card" id="segments">
 <h2>NPS به تفکیک سگمنت</h2>
 <div class="grid-2 segments">
 <% for (const seg of d.segments) { %><div class="segment"><%~ include('./_nps-table', { rows: seg.rows, title: seg.title, h }) %></div>
 <% } %></div>
 </section>
+
+<h2 class="section-title" id="voice">صدای مشتری</h2>
+<div class="grid-2">
+<figure class="card chart-card" id="themes">
+<figcaption><h2>موضوع‌های متن نظرها</h2><p class="muted small">برچسب‌گذاری «دلیل امتیاز» و «حرف آخر» با کلیدواژه‌های <code>config/themes.json</code>.</p><ul class="legend"><li><i class="sw sw-detractor"></i>منتقد</li><li><i class="sw sw-passive"></i>خنثی</li><li><i class="sw sw-promoter"></i>مروج</li></ul></figcaption>
+<div class="chart-box chart-box-tall"><canvas id="ch-themes" role="img" aria-label="فراوانی موضوع‌ها به تفکیک دسته"></canvas></div>
+<details class="table-view"><summary>جدول داده</summary><table><tr><th>موضوع</th><th>منتقد</th><th>خنثی</th><th>مروج</th><th>جمع</th></tr><% for (const t of d.themes) { %><tr><td><%= t.label %></td><td><%= h.faNumber(t.detractor) %></td><td><%= h.faNumber(t.passive) %></td><td><%= h.faNumber(t.promoter) %></td><td><%= h.faNumber(t.total) %></td></tr><% } %></table></details>
+</figure>
+
+<section class="card" id="products">
+<h2>محصولات درخواستی <span class="muted small">— سؤال ۱۰</span></h2>
+<p class="chart-note"><%= h.faNumber(d.products.answered) %> نفر محصولی نام برده‌اند. نام‌ها یکدست شده‌اند (ی و ک عربی، نیم‌فاصله، فاصله)؛ جواب‌هایی مثل «نه» و «هیچی» شمرده نمی‌شوند (فهرست در <code>config/themes.json</code>).</p>
+<% if (d.products.shown.length) { %><ol class="hbars hbars-ranked">
+<% d.products.shown.forEach((p, i) => { %><li><span class="hb-rank"><%= h.fa(i + 1) %></span><span class="hb-label"><%= p.label %></span><span class="hb-track" aria-hidden="true"><span class="hb-fill" style="width:<%= (p.count / d.products.max * 100).toFixed(1) %>%"></span></span><span class="hb-value"><%= h.faNumber(p.count) %></span></li>
+<% }) %></ol>
+<% if (d.products.rest.length) { %><details class="table-view"><summary>بقیه (<%= h.faNumber(d.products.rest.length) %> مورد)</summary><ol class="hbars hbars-ranked">
+<% d.products.rest.forEach((p, i) => { %><li><span class="hb-rank"><%= h.fa(i + 1 + d.products.shown.length) %></span><span class="hb-label"><%= p.label %></span><span class="hb-track" aria-hidden="true"><span class="hb-fill" style="width:<%= (p.count / d.products.max * 100).toFixed(1) %>%"></span></span><span class="hb-value"><%= h.faNumber(p.count) %></span></li>
+<% }) %></ol></details><% } %>
+<% } else { %><p class="empty">هنوز کسی محصولی نام نبرده است.</p><% } %>
+</section>
+</div>
 
 <section class="card" id="comments">
 <div class="wall-head">
@@ -132,5 +206,19 @@
 </tbody>
 </table>
 </div>
+</section>
+<section class="card" id="calls">
+<h2>خلاصه‌ی تماس‌ها <span class="muted small">— <%= h.faNumber(d.calls.calls) %> تماس با جواب ثبت‌شده</span></h2>
+<p class="chart-note">سؤال‌ها از فرم تماس در <code>config/survey.fa.json</code> می‌آیند؛ سؤالی که آنجا اضافه شود، خودکار اینجا هم می‌آید.</p>
+<div class="calls-grid">
+<% for (const q of d.calls.items) { %><div class="call-item">
+<h3><%= q.label %> <small class="muted">n = <%= h.faNumber(q.answered) %></small></h3>
+<% if (q.type === 'choice') { %><%~ include('./_hbars', { items: q.options, h }) %>
+<% } else if (q.type === 'scale') { %><p class="call-mean">میانگین: <strong><%= q.mean === null ? '—' : h.faNumber(q.mean, 1) %></strong> از <%= h.fa(q.max) %></p>
+<%~ include('./_hbars', { items: q.counts.map((x) => ({ label: h.fa(x.value), count: x.count, share: q.answered ? x.count / q.answered : null })), h }) %>
+<% } else if (q.answers.length) { %><ol class="call-texts"><% for (const a of q.answers) { %><li><%= a.label %><% if (a.count > 1) { %> <small class="muted">(<%= h.faNumber(a.count) %> بار)</small><% } %></li><% } %></ol>
+<% } else { %><p class="empty">هنوز جوابی نیست.</p><% } %>
+</div>
+<% } %></div>
 </section>
 <script type="application/json" id="dash-data"><%~ h.json(d.chart) %></script>

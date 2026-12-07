@@ -162,7 +162,7 @@ describe('GET /admin/dashboard', () => {
     ]) {
       expect(res.body, marker).toContain(marker);
     }
-    expect(res.body.match(/class="nps-table"/g)).toHaveLength(5); // channels + 4 segments
+    expect(res.body.match(/class="nps-table"/g)).toHaveLength(6); // channels + shipping groups + 4 segments
     expect(res.body).toContain('نمونه کم — قابل اتکا نیست');
     const data = JSON.parse(/<script type="application\/json" id="dash-data">(.*?)<\/script>/s.exec(res.body)![1]!);
     expect(data.histogram.counts.reduce((a: number, b: number) => a + b, 0)).toBe(180);
@@ -333,5 +333,21 @@ describe('GET /admin/report', () => {
     // Quotes are anonymous: no customer names inside the quotes block.
     const names = t.db.prepare('SELECT name FROM customers WHERE name IS NOT NULL').all() as { name: string }[];
     expect(names.some((n) => quotes.includes(n.name))).toBe(false);
+  });
+
+  it('starred quotes come first, marked with a star', async () => {
+    seedDemo(t.db, t.config, { now: t.now() });
+    // Star a short promoter quote that the automatic pick (longest texts first) would not choose first.
+    const pick = t.db
+      .prepare("SELECT id, reason FROM responses WHERE category = 'promoter' AND reason IS NOT NULL AND length(reason) >= 12 ORDER BY length(reason), id LIMIT 1")
+      .get() as { id: number; reason: string };
+    t.db.prepare('UPDATE responses SET featured = 0').run(); // the demo stars a few itself
+    t.db.prepare('UPDATE responses SET featured = 1 WHERE id = ?').run(pick.id);
+    const res = await get('/admin/report');
+    const quotes = res.body.split('<section class="r-block r-quotes">')[1]!.split('</section>')[0]!;
+    const first = quotes.split('<li class="q-')[1]!;
+    expect(first).toContain(`«${pick.reason}»`);
+    expect(first).toContain('<span class="star-mark" title="انتخاب‌شده با ستاره">★</span>');
+    expect(quotes.match(/class="star-mark"/g)).toHaveLength(1);
   });
 });

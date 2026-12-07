@@ -1,0 +1,8 @@
+<% /* 100% bars, one row per group (§6.9). Segment labels only where they fit; faded rows have n < 10. */ %>
+<% const h = it.h; %>
+<div class="stack-rows">
+<% for (const g of it.rows) { %><div class="stack-row<%= g.lowSample ? ' low' : '' %>">
+<span class="s-label"><%= g.label %> <small>n = <%= h.faNumber(g.n) %></small><% if (g.lowSample) { %><span class="low-note">نمونه کم — قابل اتکا نیست</span><% } %></span>
+<span class="s-bar" role="img" aria-label="<%= g.label %>: <%= g.segments.map((s) => `${s.label} ${h.faPercent(s.share)}`).join('، ') %>"><% if (!g.n) { %><span class="s-seg s-empty"></span><% } %><% for (const s of g.segments) { if (!s.count) continue; %><span class="s-seg" style="width:<%= (s.share * 100).toFixed(2) %>%;background:<%= s.color %>;color:<%= s.ink %>" title="<%= s.label %>: <%= h.faNumber(s.count) %> (<%= h.faPercent(s.share) %>)"><% if (s.share >= 0.12 && !g.lowSample) { %><%= h.faPercent(s.share) %><% } %></span><% } %></span>
+</div>
+<% } %></div>

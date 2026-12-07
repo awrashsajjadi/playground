@@ -10,11 +10,13 @@ import { fileURLToPath } from 'node:url';
 const PORT = 4280; // not 4190: that one is on the Fetch spec "bad ports" list (sieve)
 const BASE = `http://127.0.0.1:${PORT}`;
 const P95_LIMIT_MS = 300;
+/** The dashboard is not in the spec's load criteria; one second keeps a refresh comfortable (D149). */
+const DASHBOARD_P95_LIMIT_MS = 1000;
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 const server = spawn(process.execPath, ['scripts/serve-test.ts'], {
   cwd: root,
-  env: { ...process.env, PORT: String(PORT), RATE_LIMIT_PER_HOUR: '0' },
+  env: { ...process.env, PORT: String(PORT), RATE_LIMIT_PER_HOUR: '0', SEED_DEMO: '1' },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 
@@ -129,15 +131,37 @@ try {
     ],
   });
 
-  const rows = [formPage, submissions];
+  // C) Not a spec criterion: managers watching the live dashboard (it refreshes every 60 s) while answers
+  // arrive. 10 viewers on demo data plus the 500 answers above; reported, with a looser limit of its own.
+  const login = await fetch(`${BASE}/admin/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ password: 'screenshot-password-123', name: 'تست بار' }).toString(),
+    redirect: 'manual',
+  });
+  const cookie = login.headers.get('set-cookie')?.split(';')[0];
+  if (!cookie) throw new Error(`admin login failed (${login.status})`);
+  const dashboard = await run('C) داشبورد — ۱۰ بیننده‌ی هم‌زمان، ۱۰ ثانیه (۶۸۰ پاسخ)', {
+    url: `${BASE}/admin/dashboard`,
+    connections: 10,
+    duration: 10,
+    headers: { cookie },
+  });
+
+  const rows = [formPage, submissions, dashboard];
   console.log('\n| سناریو | درخواست | req/s | p50 | p95 | p99 | max | خطا | non-2xx |');
   console.log('|---|---|---|---|---|---|---|---|---|');
   for (const r of rows) {
     console.log(`| ${r.name} | ${r.requests} | ${r.rps} | ${r.p50}ms | ${r.p95}ms | ${r.p99}ms | ${r.max}ms | ${r.errors} | ${r.non2xx} |`);
   }
-  const failed = rows.filter((r) => r.p95 >= P95_LIMIT_MS || r.errors > 0 || r.non2xx > 0 || r.requests === 0);
+  const failed = [formPage, submissions].filter((r) => r.p95 >= P95_LIMIT_MS || r.errors > 0 || r.non2xx > 0 || r.requests === 0);
+  if (dashboard.p95 >= DASHBOARD_P95_LIMIT_MS || dashboard.errors > 0 || dashboard.non2xx > 0 || dashboard.requests === 0) failed.push(dashboard);
   if (submissions.requests !== TOTAL) failed.push(submissions);
-  console.log(failed.length ? `\nFAILED: ${failed.map((f) => f.name).join(', ')}` : `\nPASS: p95 < ${P95_LIMIT_MS}ms، بدون خطا`);
+  console.log(
+    failed.length
+      ? `\nFAILED: ${failed.map((f) => f.name).join(', ')}`
+      : `\nPASS: فرم و ثبت p95 < ${P95_LIMIT_MS}ms، داشبورد p95 < ${DASHBOARD_P95_LIMIT_MS}ms، بدون خطا`,
+  );
   exitCode = failed.length ? 1 : 0;
 } catch (err) {
   console.error(err);

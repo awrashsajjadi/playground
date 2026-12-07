@@ -8,7 +8,8 @@
 <% if (it.csrf) { %><meta name="csrf-token" content="<%= it.csrf %>">
 <% } %><link rel="icon" href="<%= it.h.asset('img/favicon.svg') %>" type="image/svg+xml">
 <link rel="stylesheet" href="<%= it.h.asset('css/admin.css') %>">
-<script defer src="<%= it.h.asset('build/admin.js') %>"></script>
+<% if (it.nav === 'dashboard') { %><link rel="stylesheet" href="<%= it.h.asset('css/charts.css') %>">
+<% } %><script defer src="<%= it.h.asset('build/admin.js') %>"></script>
 <% if (it.nav === 'dashboard') { %><script defer src="<%= it.h.asset('build/dashboard.js') %>"></script>
 <% } %>
 </head>

@@ -40,6 +40,13 @@ export const PAYMENT_COLORS: Record<string, string> = {
   needs_flex: CHART_COLORS.detractor,
 };
 
+/** Text on those fills: white only clears WCAG AA on the green; the gray and orange take dark text. */
+export const PAYMENT_INK: Record<string, string> = {
+  full: '#ffffff',
+  partial: CHART_COLORS.text,
+  needs_flex: CHART_COLORS.text,
+};
+
 /** How each drop-out step reads under the funnel: the furthest page the visitor finished. */
 export const DROPOUT_LABELS: Record<string, string> = {
   nps_selected: 'فقط امتیاز داد',
@@ -189,16 +196,19 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const factors = factorStats(rows, (k) => shortLabel.get(k) ?? k);
   const matrix = importancePerformance(factors);
   const paymentIds = survey.paymentFit.options.map((o) => o.id);
+  // Drawn worst first, so «بیشتر انعطاف لازم داره» sits on the right like the detractors in the NPS bar (D140).
+  const paymentOrder = [...survey.paymentFit.options].reverse();
   const payment = (keyOf: (r: Row) => string | null, labelOf?: (k: string) => string, order?: readonly string[]) =>
     shareBreakdown(rows, (r) => r.paymentFit, paymentIds, keyOf, labelOf, order).map((g) => ({
       ...g,
       // Widths of the 100% bar; labels only where the segment is wide enough to hold one.
-      segments: survey.paymentFit.options.map((o) => ({
+      segments: paymentOrder.map((o) => ({
         id: o.id,
         label: o.label,
         count: g.counts[o.id] ?? 0,
         share: g.shares[o.id] ?? 0,
         color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive,
+        ink: PAYMENT_INK[o.id] ?? CHART_COLORS.text,
       })),
     }));
   const products = requestedProducts(rows, config.productStopwords);
@@ -253,13 +263,15 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
       ...matrix,
       minRequired: MATRIX_MIN_N,
       warning: LOW_IMPORTANCE_SAMPLE,
-      view: matrixView(matrix, QUADRANT_LABELS),
+      view: matrixView(matrix),
+      // The A4 report draws it narrower and shorter, so its labels are placed for that size.
+      printView: matrixView(matrix, { width: 360, height: 230 }),
       quadrantLabels: QUADRANT_LABELS,
       priorities: priorities(matrix.points),
     },
     shipping: shippingAnalysis(rows, survey.lastOrder.options),
     payment: {
-      options: survey.paymentFit.options.map((o) => ({ ...o, color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive })),
+      options: paymentOrder.map((o) => ({ ...o, color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive })),
       byTier: payment((r) => r.tier, (k) => `سطح ${k}`, TIERS),
       // The «همه» row is already the first row of the tier breakdown.
       byType: payment((r) => r.customerType).slice(1),

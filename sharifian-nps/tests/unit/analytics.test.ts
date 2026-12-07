@@ -140,6 +140,14 @@ describe('texts and the call queue', () => {
     ]);
   });
 
+  it('a starred quote is kept even when an earlier response said the same thing', () => {
+    const q = [
+      row(10, { id: 1, reason: 'ارسال سریع و به‌موقع، ممنون' }),
+      row(9, { id: 2, reason: 'ارسال سریع و به‌موقع، ممنون', featured: true }),
+    ];
+    expect(selectQuotes(q, 10).map((r) => [r.id, r.featured])).toEqual([[2, true]]);
+  });
+
   it('call queue: every queued response; open first, then detractors, tier A, oldest; overdue after 48h', () => {
     const now = Date.parse('2026-11-12T12:00:00Z');
     const list = followupList(

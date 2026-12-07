@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: {
     command: 'node scripts/serve-test.ts',
     url: `http://127.0.0.1:${PORT}/healthz`,
-    env: { PORT: String(PORT) },
+    env: { PORT: String(PORT), SEED_DEMO: '1' }, // the dashboard tests and its axe audit need data in every section
     reuseExistingServer: false,
     timeout: 60_000,
   },

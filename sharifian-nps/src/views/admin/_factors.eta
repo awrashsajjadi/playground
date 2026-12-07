@@ -1,0 +1,21 @@
+<% /* Factor means (§6.6) on the 1–5 scale. RTL: 1 on the right; the bar grows leftwards to the mean of everyone,
+   the dots mark the mean of each NPS category. Values are also in the text and the table view. */ %>
+<% const h = it.h; %>
+<ul class="legend chart-legend">
+<li><i class="bar-key"></i>میانگین همه</li>
+<li><i class="dot-key f-dot-detractor"></i>منتقد</li>
+<li><i class="dot-key f-dot-passive"></i>خنثی</li>
+<li><i class="dot-key f-dot-promoter"></i>مروج</li>
+</ul>
+<ul class="factors">
+<% for (const f of it.factors) { %><li>
+<span class="f-name" title="<%= f.fullLabel %>"><%= f.label %><small>n = <%= h.faNumber(f.n) %></small></span>
+<span class="f-scale" aria-hidden="true"><% if (f.mean !== null) { %><span class="f-bar" style="width:<%= f.barPct %>%"></span><% } %><% for (const dot of f.dots) { %><i class="f-dot f-dot-<%= dot.category %>" style="right:<%= dot.pct %>%" title="<%= dot.label %>: <%= h.faNumber(dot.mean, 1) %> (n = <%= h.faNumber(dot.n) %>)"></i><% } %></span>
+<span class="f-mean"><%= f.mean === null ? '—' : h.faNumber(f.mean, 1) %></span>
+</li>
+<% } %></ul>
+<div class="f-axis" aria-hidden="true"><span></span><span class="f-ticks"><% for (let v = 1; v <= 5; v++) { %><span style="right:<%= (v - 1) * 25 %>%"><%= h.fa(v) %></span><% } %></span><span></span></div>
+<% if (it.table !== false) { %><details class="table-view"><summary>جدول داده</summary><div class="table-scroll" tabindex="0" role="region" aria-label="جدول میانگین پنج عامل"><table>
+<thead><tr><th scope="col">عامل</th><th scope="col">n</th><th scope="col">همه</th><th scope="col">منتقد</th><th scope="col">خنثی</th><th scope="col">مروج</th></tr></thead>
+<tbody><% for (const f of it.factors) { %><tr><th scope="row"><%= f.label %></th><td><%= h.faNumber(f.n) %></td><td><%= f.mean === null ? '—' : h.faNumber(f.mean, 2) %></td><% for (const c of ['detractor', 'passive', 'promoter']) { const x = f.byCategory[c]; %><td><%= x.mean === null ? '—' : h.faNumber(x.mean, 2) %> <small class="muted">(<%= h.faNumber(x.n) %>)</small></td><% } %></tr><% } %></tbody>
+</table></div></details><% } %>

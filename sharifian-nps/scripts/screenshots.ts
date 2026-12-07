@@ -180,7 +180,12 @@ async function dashboardShots(browser: Browser): Promise<void> {
   await login(mp, server.url, 'پشتیبانی');
   await mp.goto(`${server.url}/admin/dashboard`, { waitUntil: 'networkidle' });
   await mp.waitForTimeout(600);
+  // The KPI cards rather than the filter form, which fills the first screen on a phone.
+  await mp.evaluate(() => document.querySelector('.kpi-row')?.scrollIntoView({ block: 'start' }));
   await shot(mp, '22-dashboard-iphone12');
+  // «چرا؟» on a phone: factor means, then the matrix with numbered dots and its key (labels hidden).
+  await mp.locator('#why + .cols > .col').first().screenshot({ path: join(OUT, '25-why-iphone12.png') });
+  console.log('  ✓ 25-why-iphone12.png');
   await mp.goto(`${server.url}/admin/followups/${callId}`, { waitUntil: 'networkidle' });
   await shot(mp, '24-call-page-iphone12', true);
   await mobile.close();

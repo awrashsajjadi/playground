@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { expectPage, nextPage, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
+import { expectPage, loginAdmin, nextPage, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
 
 async function audit(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze();
@@ -50,4 +50,27 @@ test('the no-JavaScript single page is accessible too', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveClass(/\bjs\b/);
   for (const n of [1, 2, 3, 4]) await expect(page.locator(`.step[data-step="${n}"]`)).toBeVisible();
   await audit(page, 'no-JS form');
+});
+
+test('every admin page, the dashboard and the printed report have no critical or serious violations (axe)', async ({ page }) => {
+  // The E2E server holds the demo data (SEED_DEMO=1), so every dashboard section is audited with content.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/admin/login');
+  await audit(page, 'login');
+  await loginAdmin(page);
+  await audit(page, 'home');
+  for (const [path, label] of [
+    ['/admin/import', 'customer import'],
+    ['/admin/links', 'channel links'],
+    ['/admin/dashboard', 'dashboard'],
+    ['/admin/report', 'printed report'],
+  ] as const) {
+    await page.goto(path);
+    await audit(page, label);
+  }
+  await page.goto('/admin/dashboard');
+  const call = await page.locator('#followups a.btn').first().getAttribute('href');
+  expect(call).toMatch(/^\/admin\/followups\/\d+/);
+  await page.goto(call!);
+  await audit(page, 'call page');
 });

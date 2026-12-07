@@ -92,12 +92,9 @@ const overlap = (a: Box, b: Box) =>
 /**
  * Lays out the matrix for a plot of about `width` × `height` px (the label estimate only; the chart itself is
  * fluid). Label widths are estimated from the character count, since the server cannot measure text.
+ * The quadrant titles sit outside the plot, so only the dots and the labels already placed are obstacles.
  */
-export function matrixView(
-  m: Matrix,
-  quadrantLabels: Record<Quadrant, string>,
-  plot: { width: number; height: number } = { width: 560, height: 320 },
-): MatrixView | null {
+export function matrixView(m: Matrix, plot: { width: number; height: number } = { width: 560, height: 300 }): MatrixView | null {
   if (!m.points.length || m.midX === null || m.midY === null) return null;
   const x = paddedAxis([...m.points.map((p) => p.mean), m.midX], { step: 0.5, pad: 0.15, lo: 1, hi: 5, minSpan: 1 });
   const y = paddedAxis([...m.points.map((p) => p.importance), m.midY], { step: 0.1, pad: 0.05, lo: -1, hi: 1, minSpan: 0.4 });
@@ -112,19 +109,7 @@ export function matrixView(
   // Coordinates below are px measured from the right edge (x) and the top (y).
   const midRight = right(m.midX);
   const midTop = top(m.midY);
-  const corner = (q: Quadrant): Box => {
-    const w = Math.min(textWidth(quadrantLabels[q], 11), W * 0.46);
-    const h = 16;
-    const xr = q === 'urgent' || q === 'deprioritise';
-    const yt = q === 'urgent' || q === 'strength';
-    return {
-      x0: xr ? 4 : W - 4 - w,
-      x1: xr ? 4 + w : W - 4,
-      y0: yt ? 4 : H - 4 - h,
-      y1: yt ? 4 + h : H - 4,
-    };
-  };
-  const obstacles: Box[] = (['urgent', 'strength', 'deprioritise', 'overinvested'] as const).map(corner);
+  const obstacles: Box[] = [];
   const centres = m.points.map((p) => ({ cx: (right(p.mean) / 100) * W, cy: (top(p.importance) / 100) * H }));
   for (const c of centres) obstacles.push({ x0: c.cx - R, x1: c.cx + R, y0: c.cy - R, y1: c.cy + R });
 

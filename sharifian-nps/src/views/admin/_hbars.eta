@@ -1,0 +1,5 @@
+<% /* Share bars: count and share of those who answered, one hue (magnitude, not identity). */ %>
+<% const h = it.h; %>
+<ul class="hbars">
+<% for (const o of it.items) { %><li><span class="hb-label"><%= o.label %></span><span class="hb-track" aria-hidden="true"><span class="hb-fill" style="width:<%= ((o.share ?? 0) * 100).toFixed(1) %>%"></span></span><span class="hb-value"><%= h.faNumber(o.count) %> <small>(<%= o.share === null ? '—' : h.faPercent(o.share) %>)</small></span></li>
+<% } %></ul>
