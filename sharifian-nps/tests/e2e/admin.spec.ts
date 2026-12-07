@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { loginAdmin, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
+import { loginAdmin, nextPage, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
 
 test.skip(({ isMobile }) => isMobile, 'admin flows run on the desktop project');
 
-test('a new response shows up on the dashboard and its follow-up status can be changed', async ({ page, browser }, info) => {
+test('a new answer shows up on the dashboard, and a call is logged on the call page', async ({ page, browser }, info) => {
   // The customer answers in a separate browser context (an admin session would switch the form to test mode).
   const marker = `پیگیری-E2E-${Date.now()}`;
   const mobile = uniqueMobile(info);
@@ -11,8 +11,12 @@ test('a new response shows up on the dashboard and its follow-up status can be c
   const form = await customer.newPage();
   await form.goto('/?src=bale');
   await pickScore(form, 1);
-  await form.fill('#comment', `${marker} جنس خراب رسید`);
-  await form.click('[data-next]');
+  await form.fill('#reason', `${marker} جنس خراب رسید`);
+  await nextPage(form);
+  await form.click('label[for="r_consistency-1"]');
+  await nextPage(form);
+  await form.click('label[for="lo-damaged_incomplete"]');
+  await nextPage(form);
   await form.fill('#mobile', mobile);
   await form.check('#consent input');
   await waitPastMinimumFillTime(form);
@@ -29,19 +33,37 @@ test('a new response shows up on the dashboard and its follow-up status can be c
 
   const row = page.locator('#followups tr', { has: page.locator(`a[href="tel:${mobile}"]`) });
   await expect(row).toBeVisible();
-  await expect(row.locator('select[name="status"]')).toHaveValue('todo');
-  await row.locator('input[name="note"]').fill('با مشتری تماس گرفته شد');
-  await row.locator('button[type="submit"]').click();
-  await expect(row.locator('[data-meta]')).toContainText('ذخیره شد');
-  await row.locator('select[name="status"]').selectOption('called'); // saves on change
-  await expect(row.locator('[data-meta]')).toContainText('تست E2E');
+  await expect(row).toContainText('در انتظار تماس');
+  await expect(row).toContainText('ناقص یا آسیب‌دیده');
+  await row.getByRole('link', { name: 'ثبت تماس' }).click();
 
-  await page.reload();
-  const again = page.locator('#followups tr', { has: page.locator(`a[href="tel:${mobile}"]`) });
-  await expect(again.locator('select[name="status"]')).toHaveValue('called');
-  await expect(again.locator('input[name="note"]')).toHaveValue('با مشتری تماس گرفته شد');
+  // The call page: the customer's answers on top, the five call questions below.
+  await expect(page.locator('h1')).toHaveText('ثبت تماس: مشتری مچ‌نشده');
+  await expect(page.locator('.answers')).toContainText(marker);
+  await expect(page.locator('.answers')).toContainText('۱ از ۵');
+  await expect(page.locator('select[name="status"]')).toHaveValue('called');
+  await page.fill('input[name="a_top_product"]', 'زعفران');
+  await page.selectOption('select[name="a_order_channel"]', 'wa');
+  await page.selectOption('select[name="a_shipping_info"]', 'partial');
+  await page.selectOption('select[name="a_problem_trust"]', '2');
+  await page.fill('input[name="a_bigger_order"]', 'ارسال رایگان');
+  await page.selectOption('select[name="status"]', 'resolved');
+  await page.fill('textarea[name="note"]', 'جنس جایگزین فرستاده شد');
+  await page.getByRole('button', { name: 'ذخیره' }).click();
 
-  // Comment wall search narrows to the new comment.
+  await page.waitForURL(/\/admin\/dashboard#fu-\d+$/);
+  const saved = page.locator('#followups tr', { has: page.locator(`a[href="tel:${mobile}"]`) });
+  await expect(saved).toContainText('حل شد');
+  await expect(saved).toContainText('تست E2E');
+  await expect(saved).toContainText('جنس جایگزین فرستاده شد');
+
+  // The answers land in the call-answers export.
+  const csv = await page.request.get('/admin/export/call-answers.csv');
+  const text = await csv.text();
+  expect(text).toContain(`${mobile},1,`);
+  expect(text).toContain('زعفران,واتساپ,تا حدی,۲ از ۵,ارسال رایگان,جنس جایگزین فرستاده شد');
+
+  // Comment wall search narrows to the new answer.
   await page.fill('#wall-search', marker);
   await expect(page.locator('#comments .quote:visible')).toHaveCount(1);
   expect(errors).toEqual([]);
@@ -53,7 +75,7 @@ test('the printable report renders its charts', async ({ page }) => {
   await loginAdmin(page);
   await page.goto('/admin/report');
   await expect(page.locator('h1')).toHaveText('گزارش نظرسنجی رضایت مشتریان (NPS)');
-  for (const id of ['ch-hist', 'ch-nps', 'ch-daily', 'ch-drivers', 'ch-themes']) {
+  for (const id of ['ch-hist', 'ch-nps', 'ch-daily', 'ch-themes']) {
     await expect(page.locator(`canvas#${id}`)).toBeVisible();
   }
   expect(errors).toEqual([]);

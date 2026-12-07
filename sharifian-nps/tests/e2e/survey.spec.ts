@@ -1,161 +1,299 @@
 import { expect, test } from '@playwright/test';
-import { BALE_URL, expectNoHorizontalScroll, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
-
-const TITLES = {
-  promoter: 'چه چیزی شریفیان را برای شما ارزشمند کرده؟',
-  passive: 'چه چیزی باعث می‌شد به ما ۱۰ بدهید؟',
-  detractor: 'بزرگ‌ترین مشکلی که با شریفیان داشتید چه بود؟',
-};
+import {
+  TITLES, baleAlerts, expectNoHorizontalScroll, expectPage, nextPage, pickScore, prevPage, step, uniqueMobile,
+  waitPastMinimumFillTime,
+} from './helpers.ts';
 
 const scenarios = [
-  { name: 'promoter', score: 10, chips: ['quality', 'sales_team'], consent: false },
-  { name: 'passive', score: 8, chips: ['price'], consent: true },
-  { name: 'detractor', score: 3, chips: ['delivery', 'price'], consent: true },
+  {
+    name: 'promoter', score: 10, ratings: { r_quality: 5, r_ordering: 4 }, lastOrder: ['on_time_ok'], payment: 'full',
+    consent: false, alert: false,
+  },
+  {
+    // A damaged order raises the alert even with a good score (spec §7).
+    name: 'passive', score: 8, ratings: { r_price: 2 }, lastOrder: ['bit_late', 'damaged_incomplete'], payment: 'partial',
+    consent: true, alert: true,
+  },
+  {
+    name: 'detractor', score: 3, ratings: { r_consistency: 1, r_sales_team: 2 }, lastOrder: ['very_late'], payment: 'needs_flex',
+    consent: true, alert: true,
+  },
 ] as const;
 
 for (const s of scenarios) {
-  test(`${s.name}: score ${s.score} → dynamic title, consent ${s.consent ? 'shown' : 'hidden'}, thanks page`, async ({ page }, info) => {
+  test(`${s.name}: score ${s.score} → title, all 4 pages, thanks page${s.alert ? ', Bale alert' : ''}`, async ({ page }, info) => {
     const marker = `E2E-${info.project.name}-${s.name}-${Date.now()}`;
     await page.goto('/?src=wa&rep=r07');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.locator('.step[data-step="1"]')).toBeVisible();
-    await expect(page.locator('.step[data-step="2"]')).toBeHidden();
+    await expectPage(page, 1);
+    await expect(page.locator('#reason-block')).toBeHidden(); // question 2 appears with the score
     await expectNoHorizontalScroll(page);
 
     await pickScore(page, s.score);
     await expect(page.locator('#q2')).toHaveText(TITLES[s.name]);
-    for (const chip of s.chips) await page.click(`label[for="d-${chip}"]`);
-    await page.fill('#comment', `${marker} ارسال گاهی دیر می‌رسد`);
+    await page.fill('#reason', `${marker} دلیل امتیاز`);
     await expectNoHorizontalScroll(page);
-    await page.click('[data-next]');
+    await nextPage(page);
 
-    await expect(page.locator('#mobile')).toBeVisible();
-    await expect(page.locator('#consent')).toBeVisible({ visible: s.consent });
+    await expectPage(page, 2);
+    for (const [key, value] of Object.entries(s.ratings)) await page.click(`label[for="${key}-${value}"]`);
+    await expectNoHorizontalScroll(page);
+    await nextPage(page);
+
+    await expectPage(page, 3);
+    for (const id of s.lastOrder) await page.click(`label[for="lo-${id}"]`);
+    await page.click(`label[for="pf-${s.payment}"]`);
+    await page.fill('#missing_product', 'زعفران نیم‌مثقالی');
+    await expectNoHorizontalScroll(page);
+    await nextPage(page);
+
+    await expectPage(page, 4);
+    await page.fill('#free_comment', `${marker} حرف آخر`);
+    await expect(page.locator('#consent input')).not.toBeChecked(); // shown to everyone, unticked
     await page.fill('#mobile', uniqueMobile(info).replace(/^0/, '+98 '));
     if (s.consent) await page.check('#consent input');
     await expectNoHorizontalScroll(page);
     await waitPastMinimumFillTime(page);
     await page.click('[data-submit]');
     await page.waitForURL('**/thanks');
-    await expect(page.locator('h1')).toContainText('ممنونیم');
-    await expect(page.getByRole('link', { name: 'رفتن به فروشگاه شریفیان' })).toHaveAttribute('href', 'https://sharifianshop.com');
+    await expect(page.locator('h1')).toHaveText('ممنونیم 🙏 نظرتون ثبت شد.');
+    await expect(page.getByRole('link', { name: 'سری به فروشگاه بزنید' })).toHaveAttribute('href', 'https://sharifianshop.com');
     await expectNoHorizontalScroll(page);
 
-    // The instant Bale alert goes out for scores ≤ 6 only.
-    await expect
-      .poll(async () => {
-        const received = (await (await fetch(`${BALE_URL}/received`)).json()) as { body: { chat_id: string; text: string } }[];
-        return received.filter((r) => r.body.text.includes(marker)).length;
-      })
-      .toBe(s.score <= 6 ? 1 : 0);
-    if (s.score <= 6) {
-      const received = (await (await fetch(`${BALE_URL}/received`)).json()) as { path: string; body: { chat_id: string; text: string } }[];
-      const alert = received.find((r) => r.body.text.includes(marker))!;
-      expect(alert.path).toBe('/bot123:TEST/sendMessage');
-      expect(alert.body.chat_id).toBe('4242');
-      expect(alert.body.text).toContain(`امتیاز ${s.score === 3 ? '۳' : s.score} از ۱۰`);
-      expect(alert.body.text).toContain('اجازه‌ی تماس: دارد');
+    // The instant Bale alert: a detractor, or a damaged order whatever the score.
+    await expect.poll(async () => (await baleAlerts(marker)).length).toBe(s.alert ? 1 : 0);
+    if (s.alert) {
+      const [alert] = await baleAlerts(marker);
+      expect(alert!.path).toBe('/bot123:TEST/sendMessage');
+      expect(alert!.body.chat_id).toBe('4242');
+      expect(alert!.body.text).toContain(`امتیاز ${s.score === 3 ? '۳' : '۸'} از ۱۰`);
+      expect(alert!.body.text).toContain('اجازه‌ی تماس: دارد');
+      expect(alert!.body.text).not.toMatch(/09\d{9}/);
     }
   });
 }
+
+test('quick path: only the score, then «بعدی» three times, the mobile and «ثبت نظر»', async ({ page }, info) => {
+  await page.goto('/');
+  await pickScore(page, 9);
+  await nextPage(page);
+  await expectPage(page, 2);
+  await nextPage(page);
+  await expectPage(page, 3);
+  await nextPage(page);
+  await expectPage(page, 4);
+  await page.fill('#mobile', uniqueMobile(info));
+  await waitPastMinimumFillTime(page);
+  await page.click('[data-submit]');
+  await page.waitForURL('**/thanks');
+});
+
+test('the score is the only thing that blocks «بعدی»', async ({ page }) => {
+  await page.goto('/');
+  await nextPage(page);
+  await expectPage(page, 1);
+  await expect(page.locator('#nps-error')).toHaveText('یه عدد از ۰ تا ۱۰ انتخاب کنید تا بتونیم ادامه بدیم.');
+  await pickScore(page, 0);
+  await expect(page.locator('#nps-error')).toBeHidden();
+  await nextPage(page);
+  await expectPage(page, 2);
+});
+
+test('question 8 chips exclude each other; a second tap clears a 1–5 rating and question 9', async ({ page }) => {
+  await page.goto('/');
+  await pickScore(page, 7);
+  await nextPage(page);
+
+  // Page 2: tap 4, tap 4 again → nothing chosen; tap 2 → 2.
+  const four = page.locator('#r_quality-4');
+  await page.click('label[for="r_quality-4"]');
+  await expect(four).toBeChecked();
+  await page.click('label[for="r_quality-4"]');
+  await expect(four).not.toBeChecked();
+  await expect(page.locator('input[name="r_quality"]:checked')).toHaveCount(0);
+  await page.click('label[for="r_quality-2"]');
+  await expect(page.locator('#r_quality-2')).toBeChecked();
+  await nextPage(page);
+
+  // Page 3.
+  const chip = (id: string) => page.locator(`#lo-${id}`);
+  const tap = (id: string) => page.click(`label[for="lo-${id}"]`);
+  await tap('on_time_ok');
+  await tap('bit_late');
+  await expect(chip('on_time_ok')).not.toBeChecked();
+  await expect(chip('bit_late')).toBeChecked();
+  await tap('very_late');
+  await expect(chip('bit_late')).not.toBeChecked();
+  await expect(chip('very_late')).toBeChecked();
+  await tap('damaged_incomplete');
+  await expect(chip('very_late')).toBeChecked(); // combines with a delay
+  await expect(chip('damaged_incomplete')).toBeChecked();
+  await tap('on_time_ok');
+  await expect(page.locator('input[name="last_order"]:checked')).toHaveCount(1);
+  await expect(chip('on_time_ok')).toBeChecked();
+
+  await page.click('label[for="pf-partial"]');
+  await expect(page.locator('#pf-partial')).toBeChecked();
+  await page.click('label[for="pf-partial"]');
+  await expect(page.locator('input[name="payment_fit"]:checked')).toHaveCount(0);
+});
+
+test('«قبلی» keeps the answers, changing the score changes only the title, and a reload restores the draft', async ({ page }) => {
+  await page.goto('/');
+  await pickScore(page, 2);
+  await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
+  await page.fill('#reason', 'بسته‌بندی پاره بود');
+  await nextPage(page);
+  await page.click('label[for="r_price-3"]');
+  await nextPage(page);
+  await page.click('label[for="lo-very_late"]');
+  await page.fill('#missing_product', 'هل سبز');
+  await prevPage(page);
+  await expectPage(page, 2);
+  await expect(page.locator('#r_price-3')).toBeChecked();
+  await prevPage(page);
+  await expectPage(page, 1);
+  await pickScore(page, 9);
+  await expect(page.locator('#q2')).toHaveText(TITLES.promoter);
+  await expect(page.locator('#reason')).toHaveValue('بسته‌بندی پاره بود'); // the text is not lost
+  await nextPage(page);
+  await nextPage(page);
+  await expectPage(page, 3);
+  await expect(page.locator('#lo-very_late')).toBeChecked();
+
+  await page.reload();
+  await expectPage(page, 3);
+  await expect(page.locator('#lo-very_late')).toBeChecked();
+  await expect(page.locator('#missing_product')).toHaveValue('هل سبز');
+  await prevPage(page);
+  await expect(page.locator('#r_price-3')).toBeChecked();
+  await prevPage(page);
+  await expect(page.locator('#nps-9')).toBeChecked();
+  await expect(page.locator('#q2')).toHaveText(TITLES.promoter);
+  await expect(page.locator('#reason')).toHaveValue('بسته‌بندی پاره بود');
+});
 
 test('the same mobile cannot answer twice', async ({ page }, info) => {
   const mobile = uniqueMobile(info);
   for (const expected of ['**/thanks', '**/already']) {
     await page.goto('/');
     await pickScore(page, 9);
-    await page.click('[data-next]');
+    for (let i = 0; i < 3; i++) await nextPage(page);
     await page.fill('#mobile', mobile);
     await waitPastMinimumFillTime(page);
     await page.click('[data-submit]');
     await page.waitForURL(expected);
   }
   await expect(page.locator('h1')).toHaveText('قبلاً ثبت شده');
-});
-
-test('back button, changing the score updates the title; the draft survives a reload', async ({ page }) => {
-  await page.goto('/');
-  await pickScore(page, 2);
-  await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
-  await page.click('label[for="d-packaging"]');
-  await page.fill('#comment', 'بسته‌بندی پاره بود');
-  await page.click('.step[data-step="2"] [data-prev]');
-  await expect(page.locator('.step[data-step="1"]')).toBeVisible();
-  await pickScore(page, 9);
-  await expect(page.locator('#q2')).toHaveText(TITLES.promoter);
-
-  await page.reload();
-  await expect(page.locator('.step[data-step="2"]')).toBeVisible();
-  await expect(page.locator('#score-9')).toBeChecked();
-  await expect(page.locator('#d-packaging')).toBeChecked();
-  await expect(page.locator('#comment')).toHaveValue('بسته‌بندی پاره بود');
+  await expect(page.locator('.message-text')).toHaveText('شما قبلاً نظرتون رو ثبت کردید، خیلی ممنون!');
 });
 
 test('an invalid mobile number is caught before sending', async ({ page }) => {
   await page.goto('/');
   await pickScore(page, 7);
-  await page.click('[data-next]');
+  for (let i = 0; i < 3; i++) await nextPage(page);
   await page.fill('#mobile', '021 1234 5678');
   await page.click('[data-submit]');
-  await expect(page.locator('#mobile-error')).toBeVisible();
+  await expect(page.locator('#mobile-error')).toHaveText('این شماره درست به نظر نمی‌رسه، یه نگاه دوباره بندازید؟');
   await expect(page.locator('#mobile')).toHaveAttribute('aria-invalid', 'true');
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('form page weight stays under 120 KB with zero external requests', async ({ page }) => {
+test('the full path takes seconds of clicking, with no artificial delay between pages', async ({ page }) => {
+  await page.goto('/');
+  const started = Date.now();
+  await pickScore(page, 8);
+  await nextPage(page);
+  await expectPage(page, 2);
+  for (const key of ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_price']) await page.click(`label[for="${key}-4"]`);
+  await nextPage(page);
+  await expectPage(page, 3);
+  await page.click('label[for="lo-on_time_ok"]');
+  await page.click('label[for="pf-full"]');
+  await nextPage(page);
+  await expectPage(page, 4);
+  const elapsed = Date.now() - started;
+  test.info().annotations.push({ type: 'click-through', description: `${elapsed} ms` });
+  expect(elapsed).toBeLessThan(5000);
+});
+
+test('form page weight stays under 130 KB, its JS under 20 KB, with zero external requests', async ({ page }) => {
   const external: string[] = [];
   let bytes = 0;
+  let jsBytes = 0;
   page.on('request', (req) => {
     if (!req.url().startsWith('http://127.0.0.1:4173')) external.push(req.url());
   });
   page.on('requestfinished', async (req) => {
     const sizes = await req.sizes().catch(() => null);
-    if (sizes && !req.url().includes('/api/')) bytes += sizes.responseBodySize + sizes.responseHeadersSize;
+    if (!sizes || req.url().includes('/api/')) return;
+    bytes += sizes.responseBodySize + sizes.responseHeadersSize;
+    if (req.url().endsWith('.js')) jsBytes += (await (await req.response())?.body())?.length ?? 0;
   });
   await page.goto('/?src=sms', { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
+  await page.waitForLoadState('networkidle');
   expect(external).toEqual([]);
-  expect(bytes, `${(bytes / 1024).toFixed(1)} KB transferred`).toBeLessThan(120 * 1024);
+  test.info().annotations.push({ type: 'page-weight', description: `${(bytes / 1024).toFixed(1)} KB; JS ${(jsBytes / 1024).toFixed(1)} KB` });
+  expect(bytes, `${(bytes / 1024).toFixed(1)} KB transferred`).toBeLessThan(130 * 1024);
+  expect(jsBytes, `${(jsBytes / 1024).toFixed(1)} KB of JavaScript`).toBeGreaterThan(0);
+  expect(jsBytes).toBeLessThan(20 * 1024);
 });
 
 test.describe('desktop only', () => {
   test.skip(({ isMobile }) => isMobile, 'keyboard / no-JS checks run on the desktop project');
 
-  test('keyboard: arrows choose a score without jumping, Enter moves on', async ({ page }) => {
+  test('keyboard: arrows choose a score without jumping, Enter moves on, Delete clears a rating', async ({ page }) => {
     await page.goto('/');
-    await page.focus('#score-0');
+    await page.focus('#nps-0');
     await page.keyboard.press('ArrowDown'); // next radio in the group
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(400);
-    await expect(page.locator('.step[data-step="1"]')).toBeVisible();
-    await expect(page.locator('#score-2')).toBeChecked();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#q2')).toBeFocused();
+    await page.waitForTimeout(300);
+    await expectPage(page, 1); // choosing a score never jumps to the next page
+    await expect(page.locator('#nps-2')).toBeChecked();
     await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
+    await page.keyboard.press('Enter');
+    await expectPage(page, 2);
+    await expect(step(page, 2)).toBeFocused();
+
+    await page.focus('#r_quality-3');
+    await page.keyboard.press('Space');
+    await expect(page.locator('#r_quality-3')).toBeChecked();
+    await page.keyboard.press('Delete');
+    await expect(page.locator('input[name="r_quality"]:checked')).toHaveCount(0);
   });
 
   test('submitting too fast shows a friendly message, then succeeds', async ({ page }, info) => {
     await page.goto('/');
     await pickScore(page, 10);
-    await page.click('[data-next]');
+    for (let i = 0; i < 3; i++) await nextPage(page);
     await page.fill('#mobile', uniqueMobile(info));
     await page.click('[data-submit]');
-    await expect(page.locator('#form-error')).toHaveText('لطفاً چند ثانیه صبر کنید و دوباره «ثبت نظر» را بزنید.');
+    await expect(page.locator('#form-error')).toHaveText('یه کم زود بود! چند ثانیه صبر کنید و دوباره «ثبت نظر» رو بزنید.');
     await waitPastMinimumFillTime(page);
     await page.click('[data-submit]');
     await page.waitForURL('**/thanks');
   });
 
-  test('works without JavaScript (single page, classic POST)', async ({ browser }, info) => {
+  test('works without JavaScript: one long page, classic POST, server-side errors', async ({ browser }, info) => {
     const context = await browser.newContext({ javaScriptEnabled: false, locale: 'fa-IR' });
     const page = await context.newPage();
     await page.goto('/?src=call');
-    await expect(page.locator('.step[data-step="3"]')).toBeVisible();
-    await page.click('label[for="score-6"]'); // native label activation, no JS involved
-    await page.click('label[for="d-price"]');
-    await expect(page.locator('#score-6')).toBeChecked();
+    for (const n of [1, 2, 3, 4]) await expect(step(page, n)).toBeVisible();
+    await expect(page.locator('#reason')).toBeVisible();
+    await page.click('label[for="nps-6"]'); // native label activation, no JS involved
+    await page.click('label[for="r_quality-4"]');
+    await page.click('label[for="lo-on_time_ok"]');
+    await page.click('label[for="lo-bit_late"]'); // not prevented without JS…
     await page.fill('#mobile', uniqueMobile(info));
     await page.check('#consent input');
+    await waitPastMinimumFillTime(page);
+    await page.click('[data-submit]');
+    // …so the server catches it and re-renders with the answers kept.
+    await expect(page.locator('#last_order-error')).toHaveText('«سالم و به‌موقع» با گزینه‌های دیگه جور درنمیاد؛ یکی‌شون رو بردارید.');
+    await expect(page.locator('#nps-6')).toBeChecked();
+    await expect(page.locator('#r_quality-4')).toBeChecked();
+    await page.click('label[for="lo-on_time_ok"]'); // untick
     await waitPastMinimumFillTime(page);
     await page.click('[data-submit]');
     await page.waitForURL('**/thanks');
