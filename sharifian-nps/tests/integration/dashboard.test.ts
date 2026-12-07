@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tehranDayKey } from '../../src/core/date.ts';
 import { faNumber, faSigned } from '../../src/core/fa.ts';
-import { clearDemo, DEMO_CUSTOMERS, DEMO_RESPONSES, hasRealData, seedDemo } from '../../src/services/demo.ts';
+import { clearDemo, coherentLastOrder, DEMO_CUSTOMERS, DEMO_RESPONSES, hasRealData, seedDemo } from '../../src/services/demo.ts';
 import { MIN_FILL_MS } from '../../src/services/submit.ts';
 import { count, createTestApp, getToken, login, submitJson, type TestApp } from '../helpers.ts';
 
@@ -36,6 +36,21 @@ function npsFromDb(where = "kind <> 'test'") {
 }
 
 describe('demo data', () => {
+  it('question 8 never contradicts what the demo customer wrote', () => {
+    seedDemo(t.db, t.config, { now: t.config.closesAt.getTime() });
+    // A damage or lateness complaint never sits next to «سالم و به‌موقع», and «به‌موقع» praise never next to a problem.
+    expect(count(t.db, `SELECT COUNT(*) n FROM responses WHERE last_order LIKE '%on_time_ok%' AND (
+      reason LIKE '%پاره%' OR reason LIKE '%کسری%' OR reason LIKE '%دیر رسید%' OR reason LIKE '%تأخیر%'
+      OR free_comment LIKE '%معیوب%' OR free_comment LIKE '%وضع ارسال%')`)).toBe(0);
+    expect(count(t.db, `SELECT COUNT(*) n FROM responses WHERE reason LIKE '%به‌موقع%' AND last_order IS NOT NULL
+      AND last_order <> '["on_time_ok"]'`)).toBe(0);
+    expect(coherentLastOrder(['on_time_ok'], ['کیسه‌ها پاره رسیده بود و نصف جنس ریخته بود.', null])).toEqual(['damaged_incomplete']);
+    expect(coherentLastOrder(['bit_late'], ['سفارش آخر سه روز دیر رسید و چند مشتری رو از دست دادم.'])).toEqual(['very_late']);
+    expect(coherentLastOrder(['very_late'], ['ارسال به اهواز همیشه با تأخیره.'])).toEqual(['very_late']);
+    expect(coherentLastOrder(['bit_late', 'damaged_incomplete'], ['ارسال سریع و به‌موقع، حتی توی شلوغی‌های آخر سال.'])).toEqual(['on_time_ok']);
+    expect(coherentLastOrder([], ['کیسه‌ها پاره رسیده بود و نصف جنس ریخته بود.'])).toEqual([]); // skipped stays skipped
+  });
+
   it('seeds 500 customers and 180 responses, all marked as demo; clear removes only demo rows', async () => {
     const result = seedDemo(t.db, t.config, { now: t.now() });
     expect(result).toMatchObject({ customers: DEMO_CUSTOMERS, responses: DEMO_RESPONSES });

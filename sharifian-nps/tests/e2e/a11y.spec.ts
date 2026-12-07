@@ -42,7 +42,8 @@ test('all 4 form pages and the thanks page have no critical or serious accessibi
 });
 
 test('the no-JavaScript single page is accessible too', async ({ page }) => {
-  // axe itself needs JavaScript, so the form script is blocked instead: the page renders exactly as without JS.
+  // axe itself needs JavaScript, so the form script is blocked instead. After 8 s the inline fallback (D59) drops the
+  // `js` class and the page renders exactly as without JS; the 10 s expect timeout covers that wait.
   await page.route('**/build/form.*.js', (route) => route.abort());
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');

@@ -263,6 +263,16 @@ test.describe('desktop only', () => {
     await expect(page.locator('input[name="r_quality"]:checked')).toHaveCount(0);
   });
 
+  test('the paged form outlives the 8-second no-JS fallback timer (D59)', async ({ page }) => {
+    // The inline script drops to the one-page layout after 8 s unless the form script reports that it runs.
+    await page.goto('/');
+    await pickScore(page, 6);
+    await nextPage(page);
+    await page.waitForTimeout(8500);
+    await expect(page.locator('html')).toHaveClass(/\bjs\b/);
+    await expectPage(page, 2);
+  });
+
   test('submitting too fast shows a friendly message, then succeeds', async ({ page }, info) => {
     await page.goto('/');
     await pickScore(page, 10);

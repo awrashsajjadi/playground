@@ -108,6 +108,44 @@ const FREE_COMMENTS: Record<Category, string[]> = {
   ],
 };
 
+/** What a demo text says about the last order, so question 8 never contradicts question 2 or 11. */
+const IMPLIES: Record<string, 'on_time_ok' | 'bit_late' | 'very_late' | 'damaged_incomplete'> = {
+  'ارسال سریع و به‌موقع، حتی توی شلوغی‌های آخر سال.': 'on_time_ok',
+  'بسته‌بندی تمیز و محکمه و مشتری‌های ما هم راضی‌ان.': 'on_time_ok',
+  'سفارش آخر سه روز دیر رسید و چند مشتری رو از دست دادم.': 'very_late',
+  'ارسال به اهواز همیشه با تأخیره.': 'bit_late',
+  'اگه وضع ارسال درست نشه مجبوریم سراغ پخش‌کننده‌ی دیگه بریم.': 'bit_late',
+  'کسری توی بار داشتیم و پیگیری مرجوعی خیلی طول کشید.': 'damaged_incomplete',
+  'کیسه‌ها پاره رسیده بود و نصف جنس ریخته بود.': 'damaged_incomplete',
+  'کالای معیوب رو بدون معطلی عوض کنید.': 'damaged_incomplete',
+};
+const LAST_ORDER_IDS = ['on_time_ok', 'bit_late', 'very_late', 'damaged_incomplete'];
+
+/**
+ * Makes an answered question 8 agree with the texts (a skipped one stays skipped: that is realistic).
+ * Uses no random draws, so the seed's sequence, and every other answer, is unchanged.
+ */
+export function coherentLastOrder(lastOrder: string[], texts: (string | null)[]): string[] {
+  if (!lastOrder.length) return lastOrder;
+  const set = new Set(lastOrder);
+  for (const text of texts) {
+    const fact = text ? IMPLIES[text] : undefined;
+    if (!fact) continue;
+    if (fact === 'on_time_ok') {
+      set.clear();
+      set.add('on_time_ok');
+      continue;
+    }
+    set.delete('on_time_ok');
+    if (fact === 'damaged_incomplete') set.add(fact);
+    else if (fact === 'very_late') {
+      set.delete('bit_late');
+      set.add('very_late');
+    } else if (!set.has('very_late')) set.add('bit_late');
+  }
+  return LAST_ORDER_IDS.filter((id) => set.has(id));
+}
+
 /** Question 10 answers, with real-world spelling variants (normalised later by the dashboard). */
 const PRODUCTS: [string, number][] = [
   ['زعفران نیم‌مثقالی', 14], ['دارچین لوله‌ای', 11], ['هل سبز درشت', 9], ['زیره کرمانی', 7], ['زعفران نیم مثقالی', 4],
@@ -283,6 +321,7 @@ export function seedDemo(
               : weighted<readonly [string, number]>(PRODUCTS)[0];
         }
         if (chance(0.35)) freeComment = pick(FREE_COMMENTS[category]);
+        lastOrder = coherentLastOrder(lastOrder, [reason, freeComment]);
       }
       const contactOk = chance(category === 'detractor' ? 0.6 : category === 'passive' ? 0.3 : 0.08);
       const [src] = weighted<readonly [string, number]>(CHANNELS);

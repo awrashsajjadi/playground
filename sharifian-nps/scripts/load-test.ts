@@ -1,6 +1,7 @@
 // npm run test:load — autocannon against a real server in a separate process.
 //  A) 100 concurrent visitors on the form page for 10 s
-//  B) 500 submissions (unique mobiles, valid tokens) over 50 concurrent connections
+//  B) 500 submissions (unique mobiles, valid tokens) over 50 concurrent connections:
+//     two in three answer all 12 items, the rest take the quick path (score and mobile only)
 // Pass criteria (PROMPT.md §8): p95 < 300 ms and zero errors / non-2xx.
 import autocannon from 'autocannon';
 import { spawn } from 'node:child_process';
@@ -78,7 +79,7 @@ try {
     duration: 10,
   });
 
-  // Tokens must exist and be older than the 3-second minimum before submitting.
+  // Tokens must exist and be older than the 5-second minimum fill time before submitting.
   const TOTAL = 500;
   const tokens: string[] = [];
   for (let i = 0; i < TOTAL; i++) {
@@ -87,18 +88,32 @@ try {
     if (!tk) throw new Error('no form token');
     tokens.push(tk);
   }
-  await new Promise((r) => setTimeout(r, 3200));
-  const bodies = tokens.map((tk, i) =>
-    JSON.stringify({
+  await new Promise((r) => setTimeout(r, 5300));
+  const bodies = tokens.map((tk, i) => {
+    const nps = i % 11;
+    const quick = i % 3 === 2;
+    return JSON.stringify({
       tk,
-      score: i % 11,
-      drivers: ['price', 'delivery'],
-      comment: 'تست بار: ارسال کمی دیر بود',
+      nps,
       mobile: `0935${String(i).padStart(7, '0')}`,
       src: 'sms',
-      contact: true,
-    }),
-  );
+      ...(quick
+        ? {}
+        : {
+            reason: 'تست بار: ارسال کمی دیر بود',
+            r_quality: 1 + (i % 5),
+            r_consistency: 1 + ((i + 1) % 5),
+            r_ordering: 1 + ((i + 2) % 5),
+            r_sales_team: 1 + ((i + 3) % 5),
+            r_price: 1 + ((i + 4) % 5),
+            last_order: nps <= 6 ? ['bit_late', 'damaged_incomplete'] : ['on_time_ok'],
+            payment_fit: ['full', 'partial', 'needs_flex'][i % 3],
+            missing_product: 'زعفران نیم‌مثقالی',
+            free_comment: 'تست بار',
+            contact_ok: nps <= 6,
+          }),
+    });
+  });
   let next = 0;
   const submissions = await run('B) ثبت — ۵۰ اتصال هم‌زمان، ۵۰۰ موبایل یکتا', {
     url: BASE,

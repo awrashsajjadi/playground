@@ -4,8 +4,9 @@ import { gzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 
 /**
- * The only inline script: marks <html> as JS-capable before first paint (no flash of all three steps).
+ * The only inline script: marks <html> as JS-capable before first paint (no flash of all four pages).
  * If the bundle never runs (blocked/failed), it falls back to the no-JS single-page layout after 8s.
+ * The form bundle signals that it runs by setting window.__nps (src/client/form.ts).
  */
 export const INLINE_SCRIPT =
   "(function(e){e.className+=' js';setTimeout(function(){if(!window.__nps){e.className=e.className.replace(/\\bjs\\b/,'')}},8000)})(document.documentElement)";

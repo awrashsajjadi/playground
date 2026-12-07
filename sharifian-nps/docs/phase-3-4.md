@@ -76,10 +76,10 @@
 
 | داشبورد (دسکتاپ، داده‌ی دمو) | داشبورد روی iPhone 12 | گزارش چاپی |
 |---|---|---|
-| ![](screenshots/20-dashboard-desktop.png) | ![](screenshots/22-dashboard-iphone12.png) | ![](screenshots/21-report-a4.png) |
+| ![](archive/screenshots-v1/20-dashboard-desktop.png) | ![](archive/screenshots-v1/22-dashboard-iphone12.png) | ![](archive/screenshots-v1/21-report-a4.png) |
 
-- خروجی PDF گزارش: [`21-report-a4.pdf`](screenshots/21-report-a4.pdf)
-- اسکرین‌شات‌های فرم و پنل با لوگو و رنگ جدید دوباره گرفته شدند: `01` تا `13` در همان پوشه.
+- خروجی PDF گزارش: [`21-report-a4.pdf`](archive/screenshots-v1/21-report-a4.pdf)
+- اسکرین‌شات‌های فرم و پنل با لوگو و رنگ جدید دوباره گرفته شدند: `01` تا `13` در همان پوشه (`docs/archive/screenshots-v1/`).
 
 ## دیدن داشبورد روی سیستم خودتان
 

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ipHash, randomId, safeEqual, signValue, unsignValue } from '../../src/core/crypto.ts';
 import { RateLimiter } from '../../src/core/rate-limit.ts';
+import { INLINE_SCRIPT } from '../../src/plugins/security.ts';
 
 describe('RateLimiter (sliding window)', () => {
   it('allows `limit` hits per window, then blocks with a retry hint', () => {
@@ -56,5 +58,14 @@ describe('signing helpers', () => {
 
   it('random ids are unique', () => {
     expect(new Set(Array.from({ length: 100 }, () => randomId())).size).toBe(100);
+  });
+});
+
+describe('inline no-JS fallback (D59)', () => {
+  it('waits for window.__nps, and the form client sets it, so a working form never collapses after 8 s', () => {
+    expect(INLINE_SCRIPT).toContain('window.__nps');
+    expect(INLINE_SCRIPT).toContain('8000');
+    const client = readFileSync(new URL('../../src/client/form.ts', import.meta.url), 'utf8');
+    expect(client).toMatch(/\.__nps = true/);
   });
 });

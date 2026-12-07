@@ -63,6 +63,8 @@ function clearDraft(): void {
 
 function init(): void {
   document.documentElement.classList.add('js');
+  // Tells the inline fallback timer (security.ts, D59) that the bundle runs; without it the page drops to the no-JS layout after 8 s.
+  (window as unknown as { __nps?: boolean }).__nps = true;
 
   const form = document.getElementById('nps') as HTMLFormElement | null;
   const configEl = document.getElementById('nps-config');

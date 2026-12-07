@@ -262,7 +262,7 @@ ol { list-style-type: persian; }
 
 /* Follow-up call page */
 .crumbs { margin: 0 0 4px; font-size: 14px; }
-.call { align-items: start; }
+.call { align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); } /* answers beside the form from ~900px */
 .facts, .answers { display: grid; gap: 8px; margin: 0; }
 .facts > div, .answers > div { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .facts dt, .answers dt { color: var(--muted); font-size: 13px; }

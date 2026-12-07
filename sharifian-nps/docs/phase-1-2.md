@@ -39,28 +39,28 @@ npm test            → 9 فایل، 152 تست، همه سبز (حدود 1.3 ث
 
 | گام ۱: امتیاز | گام ۲: عنوان پویا برای امتیاز ۷ | گام ۳: موبایل و اجازه‌ی تماس | تشکر |
 |---|---|---|---|
-| ![](screenshots/01-step1-android360.png) | ![](screenshots/02-step2-passive-android360.png) | ![](screenshots/03-step3-android360.png) | ![](screenshots/04-thanks-android360.png) |
+| ![](archive/screenshots-v1/01-step1-android360.png) | ![](archive/screenshots-v1/02-step2-passive-android360.png) | ![](archive/screenshots-v1/03-step3-android360.png) | ![](archive/screenshots-v1/04-thanks-android360.png) |
 
 ### iPhone 12
 
 | گام ۱ | گام ۲ | گام ۳ (موبایل با ارقام فارسی) | تشکر |
 |---|---|---|---|
-| ![](screenshots/01-step1-iphone12.png) | ![](screenshots/02-step2-passive-iphone12.png) | ![](screenshots/03-step3-iphone12.png) | ![](screenshots/04-thanks-iphone12.png) |
+| ![](archive/screenshots-v1/01-step1-iphone12.png) | ![](archive/screenshots-v1/02-step2-passive-iphone12.png) | ![](archive/screenshots-v1/03-step3-iphone12.png) | ![](archive/screenshots-v1/04-thanks-iphone12.png) |
 
 ### حالت‌های دیگر
 
 | بدون جاوااسکریپت (هر سه گام در یک صفحه) | قبل از شروع کمپین |
 |---|---|
-| ![](screenshots/07-no-javascript-android360.png) | ![](screenshots/08-not-open-android360.png) |
+| ![](archive/screenshots-v1/07-no-javascript-android360.png) | ![](archive/screenshots-v1/08-not-open-android360.png) |
 
-دسکتاپ: [گام ۱ در یک ردیف](screenshots/05-step1-desktop.png) و [عنوان گام ۲ برای منتقد](screenshots/06-step2-detractor-desktop.png).
+دسکتاپ: [گام ۱ در یک ردیف](archive/screenshots-v1/05-step1-desktop.png) و [عنوان گام ۲ برای منتقد](archive/screenshots-v1/06-step2-detractor-desktop.png).
 
 ### پنل ادمین (فاز ۲)
 
-- [ورود](screenshots/10-admin-login.png)
-- [پیش‌نمایش ورود CSV با گزارش خطا](screenshots/11-admin-import-preview.png)
-- [خانه‌ی پنل](screenshots/12-admin-home.png)
-- [لینک کانال‌ها](screenshots/13-admin-links.png)
+- [ورود](archive/screenshots-v1/10-admin-login.png)
+- [پیش‌نمایش ورود CSV با گزارش خطا](archive/screenshots-v1/11-admin-import-preview.png)
+- [خانه‌ی پنل](archive/screenshots-v1/12-admin-home.png)
+- [لینک کانال‌ها](archive/screenshots-v1/13-admin-links.png)
 
 ## اجرای محلی
 
