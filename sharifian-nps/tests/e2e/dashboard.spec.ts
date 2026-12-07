@@ -36,6 +36,12 @@ test('every section renders, charts draw, nothing scrolls sideways, no script er
   await expect(page.locator('#payment .stack-row').first()).toContainText('همه');
   await expect(page.locator('#products .hbars li').first()).toBeVisible();
   await expect(page.locator('#calls .call-item')).toHaveCount(5);
+  // The remaining sections of the 15: share bar, channels, segments, comment wall, call queue.
+  await expect(page.locator('.segbar')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'عملکرد کانال‌ها' })).toBeVisible();
+  await expect(page.locator('#segments .nps-table')).toHaveCount(4);
+  await expect(page.locator('#comments .quote').first()).toBeVisible();
+  await expect(page.locator('#followups tbody tr').first()).toBeVisible();
 
   // Phones: the matrix shows numbered dots and a key; desktop: direct labels.
   if (isMobile) {

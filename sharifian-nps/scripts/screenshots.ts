@@ -164,6 +164,9 @@ async function dashboardShots(browser: Browser): Promise<void> {
   await page.goto(`${server.url}/admin/dashboard`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600); // charts draw
   await shot(page, '20-dashboard-desktop', true);
+  // «چرا؟» on its own: factor means, the matrix, shipping and payment.
+  await page.locator('#why + .cols').screenshot({ path: join(OUT, '26-why-desktop.png') });
+  console.log('  ✓ 26-why-desktop.png');
   await page.goto(`${server.url}/admin/report`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   await shot(page, '21-report-a4', true);
