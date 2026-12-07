@@ -69,6 +69,11 @@ function matchesAt(tokens: readonly string[], i: number, phrase: readonly string
   return true;
 }
 
+/** A response is tagged on question 2 (reason) and question 11 (free comment) together. */
+export function responseText(...parts: (string | null | undefined)[]): string {
+  return parts.filter((p): p is string => !!p).join('\n');
+}
+
 export function tagThemes(text: string | null | undefined, themes: readonly CompiledTheme[]): string[] {
   if (!text) return [];
   const tokens = tokenize(text);

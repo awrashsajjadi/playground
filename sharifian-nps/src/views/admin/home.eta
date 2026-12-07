@@ -15,7 +15,7 @@
 <div class="kpi"><span class="kpi-label">NPS تا این لحظه</span><strong class="kpi-value" dir="ltr"><%= it.nps.nps === null ? '—' : h.faSigned(it.nps.nps) %></strong><% if (it.nps.moe !== null) { %><span class="kpi-sub">± <%= h.faNumber(it.nps.moe) %></span><% } %></div>
 <div class="kpi"><span class="kpi-label">مشتریان لیست</span><strong class="kpi-value"><%= h.faNumber(st.customers) %></strong></div>
 <div class="kpi"><span class="kpi-label">نرخ پاسخ (مچ‌شده)</span><strong class="kpi-value"><%= it.responseRate === null ? '—' : h.faPercent(it.responseRate) %></strong><span class="kpi-sub"><%= h.faNumber(st.matched) %> پاسخ مچ‌شده</span></div>
-<div class="kpi<%= st.todo > 0 ? ' kpi-alert' : '' %>"><span class="kpi-label">منتقدان پیگیری‌نشده</span><strong class="kpi-value"><%= h.faNumber(st.todo) %></strong></div>
+<div class="kpi<%= st.todo > 0 ? ' kpi-alert' : '' %>"><span class="kpi-label">پیگیری‌های انجام‌نشده</span><strong class="kpi-value"><%= h.faNumber(st.todo) %></strong></div>
 <div class="kpi"><span class="kpi-label">تلاش تکراری</span><strong class="kpi-value"><%= h.faNumber(st.duplicates) %></strong></div>
 </section>
 
@@ -46,7 +46,8 @@
 <div class="actions">
 <a class="btn" href="/admin/export/responses.csv">همه‌ی پاسخ‌ها</a>
 <a class="btn" href="/admin/export/non-respondents.csv">پاسخ‌نداده‌ها (برای پیامک یادآوری)</a>
-<a class="btn" href="/admin/export/followups.csv">لیست پیگیری منتقدان</a>
+<a class="btn" href="/admin/export/followups.csv">صف پیگیری</a>
+<a class="btn" href="/admin/export/call-answers.csv">جواب‌های تماس</a>
 </div>
 <p class="muted small">فایل‌ها UTF-8 با BOM هستند تا فارسی در اکسل درست باز شود.</p>
 </section>

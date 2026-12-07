@@ -22,7 +22,7 @@
 <script defer src="<%= it.h.asset('build/form.js') %>"></script>
 <% } %></head>
 <body>
-<% if (it.test) { %><p class="test-banner" role="status"><%= it.survey.testBanner %></p>
+<% if (it.test) { %><p class="test-banner" role="status"><%= it.survey.ui.testBanner %></p>
 <% } %><header class="brand">
 <% if (it.h.hasAsset('img/logo.png')) { %><picture><source type="image/webp" srcset="<%= it.h.asset('img/logo.webp') %>"><img src="<%= it.h.asset('img/logo.png') %>" alt="فروشگاه <%= it.survey.brand.name %>" width="90" height="50"></picture>
 <% } else { %><span class="brand-mark"><%= it.survey.brand.name %></span>

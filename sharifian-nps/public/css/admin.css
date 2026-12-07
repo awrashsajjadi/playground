@@ -259,3 +259,24 @@ figcaption p { margin: 0 0 6px; }
 .badge-danger { background: #fee2e2; color: #7f1d1d; }
 .saved { color: var(--ok); }
 ol { list-style-type: persian; }
+
+/* Follow-up call page */
+.crumbs { margin: 0 0 4px; font-size: 14px; }
+.call { align-items: start; }
+.facts, .answers { display: grid; gap: 8px; margin: 0; }
+.facts > div, .answers > div { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.facts dt, .answers dt { color: var(--muted); font-size: 13px; }
+.facts dd, .answers dd { margin: 0; overflow-wrap: anywhere; }
+.call-form .field { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 420px; font-size: 14px; }
+.call-form select, .call-form textarea {
+  font: inherit; min-height: 42px; padding: 6px 10px; border: 1.5px solid var(--control); border-radius: 10px; background: #fff; width: 100%;
+}
+.call-form textarea { min-height: 84px; resize: vertical; }
+.call-form select:focus, .call-form textarea:focus { outline: 2px solid transparent; border-color: var(--accent); box-shadow: 0 0 0 3px #b7d5be; }
+.call-form [aria-invalid='true'] { border-color: var(--danger); }
+.field-error { color: var(--danger); font-size: 13px; }
+.fu-note { display: inline-block; margin-top: 2px; color: var(--text); }
+.quote-q { color: var(--muted); font-weight: 700; }
+@media (max-width: 520px) {
+  .facts > div, .answers > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

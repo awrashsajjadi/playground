@@ -1,10 +1,12 @@
 // Builds the dashboard / report view-model: one read of the data, filters, then pure analytics.
 import {
-  campaignDays, daily, driverMatrix, filterCustomers, filterEvents, filterRows, followupList, funnel, groupNps,
-  histogram, median, selectQuotes, strengthsAndPains, summarize, themeBreakdown, toDayKey, type Filters, type Row,
+  campaignDays, daily, filterCustomers, filterEvents, filterRows, followupList, funnel, groupNps,
+  histogram, median, selectQuotes, summarize, themeBreakdown, toDayKey, type Filters, type Row,
 } from '../core/analytics.ts';
+import { RATING_KEYS, type Ratings } from '../core/answers.ts';
 import { faDayMonth, faFullDateTime, faNumericDate, faWeekdayDate } from '../core/date.ts';
 import { faDigits } from '../core/fa.ts';
+import { parseAnswers } from '../core/followup.ts';
 import { CATEGORY_LABELS } from '../core/labels.ts';
 import type { Category } from '../core/nps.ts';
 import type { AppContext } from '../context.ts';
@@ -16,7 +18,7 @@ export const CHART_COLORS = {
   passive: '#8c877e',
   promoter: '#1f6f3a',
   series: '#1f6f3a',
-  funnel: ['#7fb58f', '#4f9a66', '#2b7a44', '#155c2e'],
+  funnel: ['#a6cfb1', '#7fb58f', '#4f9a66', '#2b7a44', '#155c2e'],
   grid: '#ebe6dd',
   axis: '#cfc8bc',
   text: '#1c1917',
@@ -24,9 +26,10 @@ export const CHART_COLORS = {
 } as const;
 
 export const FUNNEL_LABELS: Record<string, string> = {
-  view: 'بازدید صفحه',
-  score_selected: 'انتخاب امتیاز',
-  step2_done: 'تکمیل گام ۲',
+  view: 'بازدید',
+  nps_selected: 'انتخاب امتیاز',
+  page2_done: 'رد شدن از صفحه‌ی ۲',
+  page3_done: 'رد شدن از صفحه‌ی ۳',
   submitted: 'ثبت نهایی',
 };
 
@@ -41,13 +44,18 @@ function toRow(r: ResponseRow): Row {
       return [];
     }
   };
+  const ratings = Object.fromEntries(RATING_KEYS.map((k) => [k, r[k]])) as Ratings;
   return {
     id: r.id,
     mobile: r.mobile,
-    score: r.score,
+    nps: r.nps,
     category: r.category,
-    drivers: parse(r.drivers),
-    comment: r.comment,
+    reason: r.reason,
+    ratings,
+    lastOrder: parse(r.last_order ?? '[]'),
+    paymentFit: r.payment_fit,
+    missingProduct: r.missing_product,
+    freeComment: r.free_comment,
     contactOk: r.contact_ok === 1,
     src: r.src,
     rep: r.rep,
@@ -58,6 +66,7 @@ function toRow(r: ResponseRow): Row {
     followupNote: r.followup_note,
     followupBy: r.followup_by,
     followupAt: r.followup_at,
+    followupAnswers: parseAnswers(r.followup_answers),
     themes: parse(r.theme_tags),
     featured: r.featured === 1,
     customerId: r.customer_id,
@@ -83,7 +92,9 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const customers = repo.customersLite().map((c) => ({
     city: c.city, customerType: c.customer_type, tier: c.value_tier, salesRep: c.sales_rep,
   }));
-  const events = repo.events().map((e) => ({ sessionId: e.session_id, type: e.type, src: e.src, day: toDayKey(e.created_at) }));
+  const events = repo.events().map((e) => ({
+    sessionId: e.session_id, type: e.type, nps: e.nps, src: e.src, day: toDayKey(e.created_at),
+  }));
 
   // Filter options come from the data (and config), so a value can never be invented in the URL.
   const days = campaignDays(config.opensAt, config.closesAt, all.map((r) => r.day));
@@ -127,17 +138,19 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   // The cumulative line stops today: carrying it into campaign days that have not happened yet would invent data.
   const today = toDayKey(now.toISOString());
   const trend = daily(rows, shownDays).map((p) => (p.day > today ? { ...p, cumulativeNps: null } : p));
-  const drivers = driverMatrix(rows, survey.drivers);
   const themes = themeBreakdown(rows, config.themes);
-  const driverLabels = new Map(survey.drivers.map((d) => [d.id, d.label]));
   const themeLabels = new Map(config.themes.map((t) => [t.id, t.label]));
+  const lastOrderLabels = new Map(survey.lastOrder.options.map((o) => [o.id, o.label]));
+  const paymentLabels = new Map(survey.paymentFit.options.map((o) => [o.id, o.label]));
   const describe = (r: Row) => ({
     ...r,
     categoryLabel: CATEGORY_LABELS[r.category],
     when: faNumericDate(r.createdAt),
     whenFull: faFullDateTime(r.createdAt),
-    driverLabels: r.drivers.map((id) => driverLabels.get(id) ?? id),
+    lastOrderLabels: r.lastOrder.map((id) => lastOrderLabels.get(id) ?? id),
+    paymentLabel: r.paymentFit ? (paymentLabels.get(r.paymentFit) ?? r.paymentFit) : null,
     themeLabels: r.themes.map((id) => themeLabels.get(id) ?? id),
+    statusLabel: survey.ui.followupStatus[r.followupStatus as keyof typeof survey.ui.followupStatus] ?? r.followupStatus,
     channel: survey.channels[r.src] ?? r.src,
     repShown: r.salesRep ?? r.rep,
   });
@@ -172,7 +185,6 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
     trend: trend.map((p) => ({ ...p, label: faDayMonth(`${p.day}T12:00:00+03:30`) })),
     channels: groupNps(rows, (r) => r.src, (k) => survey.channels[k] ?? k),
     funnel: funnel(filterEvents(events, filters)).map((s) => ({ ...s, label: FUNNEL_LABELS[s.key] ?? s.key })),
-    drivers,
     themes,
     segments: [
       { id: 'city', title: 'شهر', rows: groupNps(rows, (r) => r.city) },
@@ -180,9 +192,8 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
       { id: 'tier', title: 'سطح ارزش (Tier)', rows: groupNps(rows, (r) => r.tier, (k) => `سطح ${k}`) },
       { id: 'rep', title: 'کارشناس فروش', rows: groupNps(rows, (r) => r.salesRep ?? r.rep, repLabel) },
     ],
-    ...strengthsAndPains(rows, survey.drivers),
     comments: rows
-      .filter((r) => r.comment)
+      .filter((r) => r.reason || r.freeComment)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(describe),
     followups: followups.map((f) => ({ ...describe(f), overdue: f.overdue })),
@@ -199,11 +210,6 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
         counts: trend.map((p) => p.count),
         nps: trend.map((p) => (p.cumulativeNps === null ? null : Math.round(p.cumulativeNps * 10) / 10)),
       },
-      drivers: {
-        labels: drivers.map((d) => d.label),
-        promoters: drivers.map((d) => d.promoters),
-        detractors: drivers.map((d) => d.detractors),
-      },
       themes: {
         labels: themes.map((t) => t.label),
         detractor: themes.map((t) => t.detractor),
@@ -216,5 +222,3 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
 }
 
 export type DashboardData = ReturnType<typeof loadDashboard>;
-
-export const FOLLOWUP_STATUSES = ['todo', 'called', 'resolved', 'unreachable'] as const;

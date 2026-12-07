@@ -7,14 +7,6 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   detractor: 'منتقد',
 };
 
-export const FOLLOWUP_LABELS: Record<string, string> = {
-  none: '—',
-  todo: 'در انتظار تماس',
-  called: 'تماس گرفته شد',
-  resolved: 'حل شد',
-  unreachable: 'پاسخ نداد',
-};
-
 export const KIND_LABELS: Record<string, string> = {
   live: 'واقعی',
   demo: 'نمایشی',

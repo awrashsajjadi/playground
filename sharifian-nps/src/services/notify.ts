@@ -1,35 +1,44 @@
-// Instant detractor alert to a Bale (or Telegram) bot. Fire-and-forget: never blocks or breaks a submission.
+// Instant alert to a Bale (or Telegram) bot for a detractor or a damaged order. Fire-and-forget: never blocks
+// or breaks a submission. The message carries no mobile number, only a link to the panel (D53).
 import { faDigits } from '../core/fa.ts';
 
-export interface DetractorAlert {
-  score: number;
+export interface ResponseAlert {
+  nps: number;
+  /** «ناقص یا آسیب‌دیده» was ticked, which alerts even with a high score (D113). */
+  damaged: boolean;
+  /** Labels of the delivery problems ticked in question 8. */
+  problems: string[];
   name: string | null;
   company: string | null;
-  comment: string | null;
-  drivers: string[];
+  reason: string | null;
+  freeComment: string | null;
   contactOk: boolean;
   channel: string;
   test: boolean;
 }
 
 export interface Notifier {
-  detractor(alert: DetractorAlert): void;
+  alert(alert: ResponseAlert): void;
 }
 
 interface Logger {
   warn(obj: object, msg: string): void;
 }
 
-export const noopNotifier: Notifier = { detractor() {} };
+export const noopNotifier: Notifier = { alert() {} };
 
-export function formatAlert(alert: DetractorAlert, adminUrl: string): string {
+const cut = (text: string, max = 400) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+export function formatAlert(alert: ResponseAlert, adminUrl: string): string {
   const who = [alert.name, alert.company].filter(Boolean).join(' — ');
-  const comment = alert.comment && alert.comment.length > 500 ? `${alert.comment.slice(0, 500)}…` : alert.comment;
+  const score = `امتیاز ${faDigits(alert.nps)} از ۱۰`;
+  const head = alert.nps <= 6 ? `🔴 مشتری ناراضی: ${score}` : `📦 مشکل در سفارش: ${score}`;
   return [
-    `${alert.test ? '🧪 آزمایشی — ' : ''}🔴 مشتری ناراضی: امتیاز ${faDigits(alert.score)} از ۱۰`,
+    `${alert.test ? '🧪 آزمایشی — ' : ''}${head}`,
     `مشتری: ${who || 'در لیست مشتریان پیدا نشد'}`,
-    alert.drivers.length ? `موضوع: ${alert.drivers.join('، ')}` : null,
-    comment ? `نظر: «${comment}»` : null,
+    alert.problems.length ? `سفارش آخر: ${alert.problems.join('، ')}` : null,
+    alert.reason ? `دلیل امتیاز: «${cut(alert.reason)}»` : null,
+    alert.freeComment ? `حرف آخر: «${cut(alert.freeComment)}»` : null,
     `اجازه‌ی تماس: ${alert.contactOk ? 'دارد ✅' : 'ندارد'}`,
     `کانال: ${alert.channel}`,
     `پیگیری: ${adminUrl}`,
@@ -55,7 +64,7 @@ export function createNotifier(options: {
   const doFetch = options.fetchImpl ?? fetch;
 
   return {
-    detractor(alert) {
+    alert(alert) {
       const text = formatAlert(alert, options.adminUrl);
       const body = chatId ? { chat_id: chatId, text } : { text, ...alert };
       doFetch(target, {
@@ -65,9 +74,9 @@ export function createNotifier(options: {
         signal: AbortSignal.timeout(options.timeoutMs ?? 3000),
       })
         .then((res) => {
-          if (!res.ok) options.log.warn({ status: res.status }, 'detractor webhook rejected');
+          if (!res.ok) options.log.warn({ status: res.status }, 'alert webhook rejected');
         })
-        .catch((err: unknown) => options.log.warn({ err: String(err) }, 'detractor webhook failed'));
+        .catch((err: unknown) => options.log.warn({ err: String(err) }, 'alert webhook failed'));
     },
   };
 }

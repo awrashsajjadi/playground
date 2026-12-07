@@ -77,13 +77,15 @@ button, input, textarea { font: inherit; color: inherit; }
 /* Progress (JS only) */
 .progress { display: none; position: fixed; top: 0; right: 0; left: 0; height: 4px; background: #efe3c9; z-index: 10; }
 .js .progress { display: block; }
-.progress-bar { display: block; height: 100%; width: 33.34%; background: var(--accent); transition: width .3s ease; }
+.progress-bar { display: block; height: 100%; width: 25%; background: var(--accent); transition: width .3s ease; }
+.page-count { display: none; margin: 4px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+.js .page-count { display: block; }
 
-/* Steps: with JS one at a time, without JS all three stacked */
+/* Pages: with JS one at a time, without JS all four stacked */
 .js .step { display: none; }
 .js .step.is-active { display: block; animation: rise .25s ease-out; }
+.step:focus { outline: none; }
 html:not(.js) .step + .step { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
-.js .nojs-only { display: none; }
 .js-only { display: none !important; }
 .js .js-only { display: inline-flex !important; }
 .js .nav.js-only { display: flex !important; }
@@ -93,6 +95,7 @@ html:not(.js) .step + .step { margin-top: 28px; padding-top: 24px; border-top: 1
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 .intro { margin: 10px 0 18px; color: var(--muted); font-size: 14px; text-align: center; }
+.intro p { margin: 0; }
 
 .question {
   display: block;
@@ -106,7 +109,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 /* 0–10 scale: 2 rows on phones (0–5 / 6–10), one row from 600px. Same look for every number (no category colors). */
 .scale { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.scale label {
+.scale label, .rating-scale label {
   display: flex; align-items: center; justify-content: center;
   min-height: 52px;
   border: 1.5px solid var(--control);
@@ -118,20 +121,35 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   -webkit-tap-highlight-color: transparent;
   transition: background-color .15s, color .15s, border-color .15s, transform .1s;
 }
-.scale label:active { transform: scale(.95); }
-.scale input:checked + label { background: var(--accent); border-color: var(--accent); color: #fff; }
-.scale input:focus-visible + label { outline: 3px solid var(--accent-dark); outline-offset: 2px; }
-@media (hover: hover) { .scale label:hover { border-color: var(--accent); } }
+.scale label:active, .rating-scale label:active { transform: scale(.95); }
+.scale input:checked + label, .rating-scale input:checked + label { background: var(--accent); border-color: var(--accent); color: #fff; }
+.scale input:focus-visible + label, .rating-scale input:focus-visible + label { outline: 3px solid var(--accent-dark); outline-offset: 2px; }
+@media (hover: hover) { .scale label:hover, .rating-scale label:hover { border-color: var(--accent); } }
 @media (min-width: 600px) {
   .scale { grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 6px; }
   .scale label { min-height: 48px; font-size: 18px; }
 }
 .scale-legend { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: 13px; }
 
-.hint { margin: -8px 0 14px; color: var(--muted); font-size: 14px; }
+.hint { margin: -8px 0 16px; color: var(--muted); font-size: 14px; }
 
-/* Driver chips */
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+/* Question 2: under the score, opens once a score is chosen */
+.reason { margin-top: 26px; }
+.js .reason:not(.is-open) { display: none; }
+.js .reason.is-open { animation: rise .3s ease-out; }
+
+/* Page 2: one row of five buttons per item (no matrix table: it breaks on phones) */
+.rating { margin: 0 0 18px; }
+.rating-label { margin: 0 0 8px; font-size: 16px; font-weight: 700; line-height: 1.7; }
+.rating-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.rating-scale label { min-height: 48px; font-size: 18px; }
+
+/* Pages 3 and 4 hold more than one question */
+.q-block + .q-block { margin-top: 30px; }
+.q-block .question { font-size: 18px; margin-bottom: 14px; }
+
+/* Chips (question 8 checkboxes, question 9 radios) */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .chips label {
   display: inline-flex; align-items: center; gap: 6px;
   min-height: 44px;
@@ -150,7 +168,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chips input:focus-visible + label { outline: 3px solid var(--accent-dark); outline-offset: 2px; }
 @media (hover: hover) { .chips label:hover { border-color: var(--accent); } }
 
-textarea, input[type='tel'] {
+textarea, input[type='tel'], input[type='text'] {
   display: block;
   width: 100%;
   border: 1.5px solid var(--control);
@@ -161,7 +179,8 @@ textarea, input[type='tel'] {
 }
 textarea { min-height: 104px; resize: vertical; line-height: 1.8; }
 input[type='tel'] { min-height: 58px; font-size: 21px; letter-spacing: .06em; direction: ltr; text-align: left; }
-textarea:focus, input[type='tel']:focus {
+input[type='text'] { min-height: 52px; }
+textarea:focus, input[type='tel']:focus, input[type='text']:focus {
   outline: 2px solid transparent; /* still visible in Windows high-contrast mode */
   border-color: var(--accent);
   box-shadow: 0 0 0 3px #b7d5be;
@@ -173,7 +192,6 @@ textarea:focus, input[type='tel']:focus {
 
 .consent { display: flex; gap: 10px; align-items: flex-start; margin: 18px 0 6px; font-size: 15px; line-height: 1.7; cursor: pointer; }
 .consent input { flex: none; width: 22px; height: 22px; margin: 3px 0 0; accent-color: var(--accent); }
-.consent[hidden] { display: none; }
 
 .privacy { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 

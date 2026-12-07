@@ -39,6 +39,9 @@ export function createHelpers(ctx: Pick<AppContext, 'assets' | 'config'>) {
     faWeekdayDate,
     faNumericDate,
     json: jsonForScript,
+    /** For HTML built inside a template helper, where <%= %> escaping does not apply. */
+    escape: (text: string) =>
+      text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c),
     inlineScript: INLINE_SCRIPT,
     channelLabel: (src: string) => ctx.config.survey.channels[src] ?? src,
   };

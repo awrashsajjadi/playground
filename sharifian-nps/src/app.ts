@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
 import { RateLimiter } from './core/rate-limit.ts';
-import { compileThemes, tagThemes } from './core/themes.ts';
+import { compileThemes, responseText, tagThemes } from './core/themes.ts';
 import type { DB } from './db/db.ts';
 import { createRepo } from './db/repo.ts';
 import { loadAssets, setupAssets, type Assets } from './plugins/assets.ts';
@@ -38,12 +38,12 @@ export function productionLogger(): FastifyServerOptions['logger'] {
   };
 }
 
-/** Re-applies themes.json to every stored comment (cheap for a few thousand rows). */
+/** Re-applies themes.json to every stored text (cheap for a few thousand rows). */
 export function retagAll(ctx: Pick<AppContext, 'repo' | 'themes'>): number {
   let changed = 0;
   ctx.repo.transaction(() => {
-    for (const row of ctx.repo.commentsForRetag()) {
-      const tags = JSON.stringify(tagThemes(row.comment, ctx.themes));
+    for (const row of ctx.repo.textsForRetag()) {
+      const tags = JSON.stringify(tagThemes(responseText(row.reason, row.free_comment), ctx.themes));
       if (tags !== row.theme_tags) {
         ctx.repo.setThemeTags(row.id, tags);
         changed++;
@@ -75,7 +75,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
     loginLimiter: new RateLimiter(10, 15 * 60_000),
     notifier:
       options.notifier ??
-      createNotifier({ url: config.webhookUrl, adminUrl: `${config.publicBaseUrl}/admin`, log: app.log }),
+      createNotifier({ url: config.webhookUrl, adminUrl: `${config.publicBaseUrl}/admin/dashboard#followups`, log: app.log }),
     assets: options.assets ?? loadAssets(PUBLIC_DIR),
   };
   retagAll(ctx);
@@ -111,7 +111,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
 
   app.setNotFoundHandler((req, reply) => {
     if (wantsJson(req.url, req.headers.accept)) return reply.code(404).send({ ok: false, error: 'not_found' });
-    return reply.code(404).view('message', { title: '۴۰۴', text: config.survey.states.notFound, emoji: '🔍' });
+    return reply.code(404).view('message', { title: '۴۰۴', text: config.survey.ui.states.notFound, emoji: '🔍' });
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
@@ -122,7 +122,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
     }
     return reply
       .code(status)
-      .view('message', { title: config.survey.states.errorTitle, text: config.survey.states.error, emoji: '😕' });
+      .view('message', { title: config.survey.ui.states.errorTitle, text: config.survey.ui.errors.generic, emoji: '😕' });
   });
 
   return app;

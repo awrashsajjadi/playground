@@ -1,14 +1,17 @@
-// Demo data for reviewing the dashboard before the campaign: 500 customers + 180 realistic responses.
+// Demo data for reviewing the dashboard before the campaign: 500 customers + 180 realistic responses (spec §8).
 // Every row is marked (customers.is_demo, responses.kind='demo', events 'demo-*') so seed:clear removes
 // exactly these rows and nothing real. Deterministic (fixed PRNG seed) so screenshots are reproducible.
+import { DAMAGED_ID, RATING_KEYS, type RatingKey } from '../core/answers.ts';
 import { tehranDayKey } from '../core/date.ts';
 import { categorize, type Category } from '../core/nps.ts';
-import { compileThemes, tagThemes } from '../core/themes.ts';
+import { compileThemes, responseText, tagThemes } from '../core/themes.ts';
 import type { AppConfig } from '../config.ts';
 import type { DB } from '../db/db.ts';
 
 export const DEMO_CUSTOMERS = 500;
 export const DEMO_RESPONSES = 180;
+/** Spec §8: about 30% of responses take the quick path (score + mobile only). */
+const MINIMAL_SHARE = 0.3;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -34,52 +37,83 @@ const FIRST = ['علی', 'محمد', 'حسین', 'رضا', 'مهدی', 'امیر
 const LAST = ['رضایی', 'احمدی', 'محمدی', 'حسینی', 'کریمی', 'موسوی', 'جعفری', 'صادقی', 'رحیمی', 'نوری', 'اکبری', 'قاسمی', 'کاظمی', 'عباسی', 'حیدری', 'طاهری', 'سلیمانی', 'یزدانی', 'فرهادی', 'نظری'];
 const SHOP_WORDS = ['ستاره', 'آفتاب', 'نگین', 'صبا', 'پارس', 'البرز', 'نوین', 'گلستان', 'ارغوان', 'سپید', 'مهر', 'آرش'];
 
-const DRIVER_P: Record<Category, Record<string, number>> = {
-  promoter: { quality: 0.7, sales_team: 0.45, variety: 0.35, packaging: 0.25, delivery: 0.25, price: 0.15, payment_terms: 0.15, online_ordering: 0.1 },
-  passive: { price: 0.45, delivery: 0.4, variety: 0.3, online_ordering: 0.25, payment_terms: 0.2, quality: 0.2, packaging: 0.15, sales_team: 0.15 },
-  detractor: { price: 0.55, delivery: 0.5, quality: 0.3, payment_terms: 0.3, sales_team: 0.25, online_ordering: 0.2, packaging: 0.2, variety: 0.15 },
+/**
+ * Ratings follow the score with different strengths, so the importance–performance matrix has a story:
+ * consistency moves most with the score and is middling (urgent), ordering barely moves and scores well,
+ * price is weak and moves moderately with the score (spec §8 example).
+ */
+const FACTORS: Record<RatingKey, { base: number; loading: number }> = {
+  r_quality: { base: 4.1, loading: 0.55 },
+  r_consistency: { base: 3.5, loading: 0.95 },
+  r_ordering: { base: 4.0, loading: 0.3 },
+  r_sales_team: { base: 3.9, loading: 0.65 },
+  r_price: { base: 3.0, loading: 0.45 },
 };
 
-const COMMENTS: Record<Category, string[]> = {
+/** Question 2 answers. */
+const REASONS: Record<Category, string[]> = {
   promoter: [
-    'کیفیت ادویه‌ها عالی است؛ زعفران و فلفل همیشه تازه و خوش‌رنگ می‌رسد.',
-    'کارشناس فروش‌مان خیلی پیگیر و خوش‌برخورد است. ممنون از تیم شریفیان.',
-    'تنوع محصول خوب است و بیشتر اقلام عطاری را یکجا پیدا می‌کنیم.',
-    'بسته‌بندی تمیز و محکم است و مشتری‌های ما هم راضی‌اند.',
+    'کیفیت ادویه‌ها عالیه؛ زعفران و فلفل همیشه تازه و خوش‌رنگ می‌رسه.',
+    'کارشناس فروش‌مون خیلی پیگیر و خوش‌برخورده. ممنون از تیم شریفیان.',
+    'تنوع محصول خوبه و بیشتر اقلام عطاری رو یکجا پیدا می‌کنیم.',
+    'بسته‌بندی تمیز و محکمه و مشتری‌های ما هم راضی‌ان.',
     'سال‌هاست از شریفیان خرید می‌کنیم؛ جنس اصل و قیمت منصفانه.',
-    'ارسال سریع و به‌موقع، حتی در شلوغی‌های آخر سال.',
+    'ارسال سریع و به‌موقع، حتی توی شلوغی‌های آخر سال.',
     'عطر و طعم ادویه‌ها با بقیه‌ی پخش‌کننده‌ها قابل مقایسه نیست.',
-    'پاسخگویی تلفنی خوب است و مشکلات سریع حل می‌شود.',
-    'سفارش آنلاین از سایت راحت است و فاکتور دقیق می‌آید.',
-    'شرایط پرداخت چکی برای ما خیلی کمک‌کننده است.',
-    'كيفيت جنس همیشه یکسان است و مشتری‌ها سراغش را می‌گیرند.',
+    'پاسخگویی تلفنی خوبه و مشکلات سریع حل می‌شه.',
+    'كيفيت جنس همیشه یکسانه و مشتری‌ها سراغش رو می‌گیرن.',
     'عالی',
   ],
   passive: [
-    'کیفیت خوب است ولی قیمت‌ها نسبت به بازار کمی بالاست.',
-    'اگر ارسال به شهرستان سریع‌تر بود حتماً ۱۰ می‌دادم.',
+    'کیفیت خوبه ولی قیمت‌ها نسبت به بازار کمی بالاست.',
+    'اگه ارسال به شهرستان سریع‌تر بود حتماً ۱۰ می‌دادم.',
     'بعضی اقلام مثل هل و دارچین گاهی موجود نیست.',
-    'سایت گاهی کند است و ثبت سفارش آنلاین سخت می‌شود.',
+    'سایت گاهی کنده و ثبت سفارش آنلاین سخت می‌شه.',
     'کاش تخفیف حجمی برای خرید عمده بیشتر بود.',
-    'در کل راضی هستیم؛ فقط زمان تحویل دقیق‌تر اعلام شود.',
-    'شرایط پرداخت می‌توانست انعطاف بیشتری داشته باشد.',
-    'بسته‌بندی بعضی محصولات برای فروش فله مناسب نیست.',
+    'کیفیت از یه بار به بار بعد فرق می‌کنه؛ یکدست‌تر باشه بهتره.',
+    'شرایط پرداخت می‌تونست انعطاف بیشتری داشته باشه.',
   ],
   detractor: [
-    'سفارش آخر سه روز دیر رسید و چند مشتری را از دست دادم.',
-    'قیمت‌ها هر ماه بالا می‌رود و دیگر به‌صرفه نیست.',
-    'زردچوبه‌ی این دفعه رنگ و بوی همیشه را نداشت.',
+    'سفارش آخر سه روز دیر رسید و چند مشتری رو از دست دادم.',
+    'قیمت‌ها هر ماه بالا می‌ره و دیگه به‌صرفه نیست.',
+    'زردچوبه‌ی این دفعه رنگ و بوی همیشه رو نداشت.',
     'چند بار تماس گرفتم و کسی جواب نداد.',
-    'کسری در بار داشتیم و پیگیری مرجوعی خیلی طول کشید.',
+    'کسری توی بار داشتیم و پیگیری مرجوعی خیلی طول کشید.',
     'کیسه‌ها پاره رسیده بود و نصف جنس ریخته بود.',
-    'برای خرید مدت‌دار چک قبول نمی‌کنند؛ برای ما سخت است.',
-    'ارسال به اهواز همیشه با تأخیر است.',
-    'سایت مدام خطا می‌دهد و نتوانستم سفارش ثبت کنم.',
-    'فلفل سیاه کهنه بود و مشتری برگرداند.',
+    'برای خرید مدت‌دار چک قبول نمی‌کنن؛ برای ما سخته.',
+    'ارسال به اهواز همیشه با تأخیره.',
+    'فلفل سیاه کهنه بود و مشتری برگردوند.',
     'برخورد کارشناس فروش مناسب نبود.',
-    'پسته‌ها خوب بود ولی ادویه‌ها گران‌تر از رقبا است.',
   ],
 };
+
+/** Question 11 answers. */
+const FREE_COMMENTS: Record<Category, string[]> = {
+  promoter: [
+    'همین‌طور ادامه بدید، ممنون.',
+    'لطفاً لیست قیمت رو هر ماه توی واتساپ بفرستید.',
+    'اگه امکان خرید اعتباری بیشتر بشه عالی می‌شه.',
+    'یه کاتالوگ چاپی برای مغازه‌ها خیلی کمک می‌کنه.',
+  ],
+  passive: [
+    'زمان دقیق رسیدن بار رو اطلاع بدید که برنامه‌ریزی کنیم.',
+    'برای عید زودتر موجودی بگیرید، پارسال کم آوردید.',
+    'سایت رو ساده‌تر کنید، از موبایل سخت سفارش می‌دم.',
+  ],
+  detractor: [
+    'اگه وضع ارسال درست نشه مجبوریم سراغ پخش‌کننده‌ی دیگه بریم.',
+    'کالای معیوب رو بدون معطلی عوض کنید.',
+    'یه شماره‌ی مستقیم برای پیگیری سفارش لازمه.',
+    'قیمت‌ها رو ثابت نگه دارید یا زودتر اطلاع بدید.',
+  ],
+};
+
+/** Question 10 answers, with real-world spelling variants (normalised later by the dashboard). */
+const PRODUCTS: [string, number][] = [
+  ['زعفران نیم‌مثقالی', 14], ['دارچین لوله‌ای', 11], ['هل سبز درشت', 9], ['زیره کرمانی', 7], ['زعفران نیم مثقالی', 4],
+  ['فلفل سفید', 6], ['سماق بسته‌ی کوچک', 5], ['زرشک پفکی', 5], ['گل‌محمدی خشک', 4], ['دارچين لوله‌اي', 2],
+  ['زنجبیل پودری', 3], ['جوز هندی', 2], ['پاپریکا دودی', 2],
+];
 
 const NOTES: Record<string, string[]> = {
   called: ['تماس گرفته شد؛ قرار شد بار بعدی با تخفیف ارسال شود.', 'مشکل ارسال به واحد لجستیک گزارش شد.', 'با مشتری صحبت شد؛ منتظر نمونه‌ی جدید است.'],
@@ -87,6 +121,16 @@ const NOTES: Record<string, string[]> = {
   unreachable: ['دو بار تماس؛ پاسخ نداد.', 'خاموش بود؛ فردا دوباره تماس.'],
 };
 const STAFF = ['سارا', 'رضا', 'مدیر فروش'];
+/** Follow-up call answers (spec §5). */
+const TOP_PRODUCTS = ['زعفران', 'فلفل سیاه', 'زردچوبه', 'دارچین', 'هل', 'زیره'];
+const ORDER_CHANNELS: [string, number][] = [['wa', 40], ['call', 22], ['visitor', 15], ['bale', 8], ['site', 7], ['tg', 5], ['eitaa', 3]];
+const BIGGER_ORDER = [
+  'تخفیف پلکانی برای خرید بالای ۲۰ میلیون',
+  'ارسال رایگان به شهرستان',
+  'چک یک‌ماهه',
+  'بسته‌بندی کوچک‌تر برای فروش خرده',
+  'سبد ترکیبی ماهانه با قیمت ثابت',
+];
 const UAS = [
   'Mozilla/5.0 (Linux; Android 12; SM-A325F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1',
@@ -124,6 +168,8 @@ export function seedDemo(
     }
     return pairs[pairs.length - 1] as unknown as T;
   };
+  const chance = (p: number) => rand() < p;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const themes = compileThemes(config.themes);
   const nowIso = new Date(now).toISOString();
 
@@ -167,17 +213,21 @@ export function seedDemo(
       customers.push({ id, mobile, name, city, type, tier, rep });
     }
 
-    const insertResponse = db.prepare(`INSERT INTO responses (mobile, customer_id, score, category, drivers, comment, contact_ok,
-      src, rep, duration_ms, ip_hash, user_agent, created_at, followup_status, followup_note, followup_by, followup_at,
-      theme_tags, featured, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'demo')`);
-    const insertEvent = db.prepare('INSERT OR IGNORE INTO events (session_id, type, src, created_at) VALUES (?, ?, ?, ?)');
+    const insertResponse = db.prepare(`INSERT INTO responses (mobile, customer_id, nps, category, reason,
+      r_quality, r_consistency, r_ordering, r_sales_team, r_price, last_order, payment_fit, missing_product, free_comment,
+      contact_ok, src, rep, duration_ms, ip_hash, user_agent, created_at, followup_status, followup_note, followup_by,
+      followup_at, followup_answers, theme_tags, featured, kind)
+      VALUES (@mobile, @customer_id, @nps, @category, @reason, @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_price,
+      @last_order, @payment_fit, @missing_product, @free_comment, @contact_ok, @src, @rep, @duration_ms, @ip_hash, @user_agent,
+      @created_at, @followup_status, @followup_note, @followup_by, @followup_at, @followup_answers, @theme_tags, 0, 'demo')`);
+    const insertEvent = db.prepare('INSERT OR IGNORE INTO events (session_id, type, nps, src, created_at) VALUES (?, ?, ?, ?, ?)');
 
     const pool = [...customers];
     let events = 0;
     for (let i = 0; i < DEMO_RESPONSES; i++) {
       const matched = i < DEMO_RESPONSES - 15;
       const customer = matched ? pool.splice(Math.floor(rand() * pool.length), 1)[0]! : null;
-      // Satisfaction shifts by segment so the "why?" section has something to show.
+      // Satisfaction shifts by segment so the "why?" sections have something to show.
       let bias = 0;
       if (customer) {
         bias += customer.tier === 'A' ? 0.6 : customer.tier === 'C' ? -0.3 : 0;
@@ -185,75 +235,144 @@ export function seedDemo(
         bias += customer.city === 'اهواز' ? -0.9 : customer.city === 'تهران' ? 0.2 : 0;
         bias += customer.type === 'رستوران' ? -0.3 : 0;
       }
-      const pPromoter = Math.min(0.85, Math.max(0.1, 0.47 + 0.12 * bias));
-      const pDetractor = Math.min(0.7, Math.max(0.04, 0.2 - 0.09 * bias));
+      const pPromoter = clamp(0.47 + 0.12 * bias, 0.1, 0.85);
+      const pDetractor = clamp(0.2 - 0.09 * bias, 0.04, 0.7);
       const r = rand();
       const category: Category = r < pPromoter ? 'promoter' : r < pPromoter + pDetractor ? 'detractor' : 'passive';
-      const score =
+      const nps =
         category === 'promoter' ? (rand() < 0.6 ? 10 : 9)
         : category === 'passive' ? (rand() < 0.55 ? 8 : 7)
         : weighted<readonly [number, number]>([[0, 3], [1, 2], [2, 5], [3, 10], [4, 15], [5, 30], [6, 35]])[0];
-      if (categorize(score) !== category) throw new Error('demo category mismatch');
+      if (categorize(nps) !== category) throw new Error('demo category mismatch');
+      const z = (nps - 7.2) / 2.6; // standardised satisfaction
 
-      const drivers = config.survey.drivers
-        .map((d) => d.id)
-        .filter((id) => {
-          let p = DRIVER_P[category][id] ?? 0.1;
-          if (id === 'delivery' && customer?.city === 'اهواز' && category !== 'promoter') p += 0.35;
-          if (id === 'sales_team' && customer?.rep === 'r03' && category !== 'promoter') p += 0.3;
-          return rand() < p;
-        });
-      const wantsComment = rand() < (category === 'detractor' ? 0.78 : category === 'promoter' ? 0.5 : 0.6);
-      const comment = wantsComment ? pick(COMMENTS[category]) : null;
-      const contactOk = category === 'detractor' ? rand() < 0.6 : category === 'passive' ? rand() < 0.3 : false;
+      const minimal = chance(MINIMAL_SHARE);
+      const ratings = Object.fromEntries(RATING_KEYS.map((k) => [k, null])) as Record<RatingKey, number | null>;
+      let reason: string | null = null;
+      let lastOrder: string[] = [];
+      let paymentFit: string | null = null;
+      let missingProduct: string | null = null;
+      let freeComment: string | null = null;
+      if (!minimal) {
+        if (chance(category === 'detractor' ? 0.75 : category === 'promoter' ? 0.5 : 0.6)) reason = pick(REASONS[category]);
+        for (const key of RATING_KEYS) {
+          const f = FACTORS[key];
+          const value = f.base + f.loading * z * 1.1 + (rand() - 0.5) * 2 * (1.25 - f.loading * 0.6);
+          ratings[key] = chance(0.06) ? null : Math.round(clamp(value, 1, 5));
+        }
+        if (!chance(0.1)) {
+          const pProblem = clamp(0.22 - 0.1 * z + (customer?.city === 'اهواز' ? 0.3 : 0), 0.04, 0.85);
+          if (chance(pProblem)) {
+            const [delay] = weighted<readonly [string | null, number]>([['bit_late', 55], ['very_late', 25], [null, 20]]);
+            lastOrder = delay ? [delay] : [];
+            if (!delay || chance(0.2)) lastOrder.push(DAMAGED_ID);
+          } else {
+            lastOrder = ['on_time_ok'];
+          }
+        }
+        if (!chance(0.12)) {
+          const tier = customer?.tier ?? 'C';
+          const [full, partial, flex] = tier === 'A' ? [55, 30, 15] : tier === 'B' ? [40, 35, 25] : [28, 35, 37];
+          paymentFit = weighted<readonly [string, number]>([['full', full], ['partial', partial], ['needs_flex', flex + (z < -0.8 ? 15 : 0)]])[0];
+        }
+        if (chance(0.28)) {
+          missingProduct = chance(0.05)
+            ? 'نه'
+            : chance(0.2)
+              ? `${weighted<readonly [string, number]>(PRODUCTS)[0]}، ${weighted<readonly [string, number]>(PRODUCTS)[0]}`
+              : weighted<readonly [string, number]>(PRODUCTS)[0];
+        }
+        if (chance(0.35)) freeComment = pick(FREE_COMMENTS[category]);
+      }
+      const contactOk = chance(category === 'detractor' ? 0.6 : category === 'passive' ? 0.3 : 0.08);
       const [src] = weighted<readonly [string, number]>(CHANNELS);
       const createdAt = instant();
       const mobile = customer?.mobile ?? `09991${String(i).padStart(6, '0')}`;
 
-      let status = category === 'detractor' ? 'todo' : 'none';
+      // Spec §4: a call is due with permission, or for a tier-A detractor (D104). Some are already done.
+      let status = contactOk || (category === 'detractor' && customer?.tier === 'A') ? 'todo' : 'none';
       let note: string | null = null;
       let by: string | null = null;
       let at: string | null = null;
-      if (category === 'detractor') {
-        status = weighted<readonly [string, number]>([['todo', 45], ['called', 25], ['resolved', 18], ['unreachable', 12]])[0];
-        if (status !== 'todo') {
-          note = pick(NOTES[status] ?? ['']);
-          by = pick(STAFF);
-          const followedUp = Date.parse(createdAt) + (6 + rand() * 40) * 3600_000;
-          if (followedUp <= end) at = new Date(followedUp).toISOString();
-          else {
-            // Too recent to have been called yet.
-            status = 'todo';
-            note = null;
-            by = null;
+      let answers: string | null = null;
+      if (status === 'todo') {
+        const next = weighted<readonly [string, number]>([['todo', 45], ['called', 25], ['resolved', 18], ['unreachable', 12]])[0];
+        const followedUp = Date.parse(createdAt) + (6 + rand() * 40) * 3600_000;
+        const noteText = pick(NOTES[next] ?? ['']);
+        const staff = pick(STAFF);
+        if (next !== 'todo' && followedUp <= end) {
+          status = next;
+          note = noteText;
+          by = staff;
+          at = new Date(followedUp).toISOString();
+          if (next !== 'unreachable' && chance(0.85)) {
+            const shipping: [string, number][] =
+              category === 'detractor' ? [['yes', 20], ['partial', 40], ['no', 40]] : [['yes', 55], ['partial', 30], ['no', 15]];
+            const trust =
+              category === 'detractor' ? 1 + Math.floor(rand() * 3) : category === 'passive' ? 2 + Math.floor(rand() * 3) : 3 + Math.floor(rand() * 3);
+            answers = JSON.stringify({
+              top_product: pick(TOP_PRODUCTS),
+              order_channel: weighted<readonly [string, number]>(ORDER_CHANNELS)[0],
+              shipping_info: weighted<readonly [string, number]>(shipping)[0],
+              problem_trust: trust,
+              ...(chance(0.6) ? { bigger_order: pick(BIGGER_ORDER) } : {}),
+            });
           }
         }
       }
-      const duration = Math.round(Math.exp(Math.log(42_000) + (rand() - 0.5) * 1.1));
-      insertResponse.run(
-        mobile, customer?.id ?? null, score, category, JSON.stringify(drivers), comment, contactOk ? 1 : 0, src,
-        customer && rand() < 0.7 ? customer.rep : null, duration, Math.floor(rand() * 2 ** 48).toString(16).padStart(12, '0'),
-        pick(UAS), createdAt, status, note, by, at, JSON.stringify(tagThemes(comment, themes)), 0,
-      );
+      const duration = Math.round(Math.exp(Math.log(minimal ? 26_000 : 58_000) + (rand() - 0.5) * 1.0));
+      insertResponse.run({
+        mobile,
+        customer_id: customer?.id ?? null,
+        nps,
+        category,
+        reason,
+        ...ratings,
+        last_order: lastOrder.length ? JSON.stringify(lastOrder) : null,
+        payment_fit: paymentFit,
+        missing_product: missingProduct,
+        free_comment: freeComment,
+        contact_ok: contactOk ? 1 : 0,
+        src,
+        rep: customer && rand() < 0.7 ? customer.rep : null,
+        duration_ms: duration,
+        ip_hash: Math.floor(rand() * 2 ** 48).toString(16).padStart(12, '0'),
+        user_agent: pick(UAS),
+        created_at: createdAt,
+        followup_status: status,
+        followup_note: note,
+        followup_by: by,
+        followup_at: at,
+        followup_answers: answers,
+        theme_tags: JSON.stringify(tagThemes(responseText(reason, freeComment), themes)),
+      });
       const sid = `demo-r${i}`;
-      for (const type of ['view', 'score_selected', 'step2_done', 'submitted']) events += insertEvent.run(sid, type, src, createdAt).changes;
+      for (const type of ['view', 'nps_selected', 'page2_done', 'page3_done', 'submitted']) {
+        events += insertEvent.run(sid, type, type === 'nps_selected' ? nps : null, src, createdAt).changes;
+      }
     }
 
-    // Visitors who left early, so the funnel shows real drop-off.
-    const dropouts: [string[], number][] = [[['view'], 120], [['view', 'score_selected'], 40], [['view', 'score_selected', 'step2_done'], 12]];
+    // Visitors who left early, so the funnel shows real drop-off (with the score they had chosen, if any).
+    const dropouts: [string[], number][] = [
+      [['view'], 120],
+      [['view', 'nps_selected'], 40],
+      [['view', 'nps_selected', 'page2_done'], 15],
+      [['view', 'nps_selected', 'page2_done', 'page3_done'], 8],
+    ];
     let n = 0;
     for (const [types, count] of dropouts) {
       for (let k = 0; k < count; k++) {
         const [src] = weighted<readonly [string, number]>(CHANNELS);
         const at = instant();
-        for (const type of types) events += insertEvent.run(`demo-d${n}`, type, src, at).changes;
+        const score = weighted<readonly [number, number]>([[2, 4], [4, 6], [5, 8], [6, 10], [7, 9], [8, 8], [9, 6], [10, 5]])[0];
+        for (const type of types) events += insertEvent.run(`demo-d${n}`, type, type === 'nps_selected' ? score : null, src, at).changes;
         n++;
       }
     }
 
     // A few hand-picked quotes for the printed report.
     db.prepare(`UPDATE responses SET featured = 1 WHERE id IN (
-      SELECT id FROM responses WHERE kind = 'demo' AND length(comment) > 40 ORDER BY id LIMIT 4)`).run();
+      SELECT id FROM responses WHERE kind = 'demo' AND length(reason) > 40 ORDER BY id LIMIT 4)`).run();
     return { customers: customers.length, responses: DEMO_RESPONSES, events };
   })();
 }

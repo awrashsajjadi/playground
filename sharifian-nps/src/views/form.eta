@@ -1,54 +1,93 @@
 <% layout('./layout', { withScript: true }) %>
-<% const s = it.survey, v = it.values || {}, e = it.errors || {}; %>
+<% const s = it.survey, ui = s.ui, h = it.h, v = it.values || {}, m = it.messages || {}; %>
+<% const rv = v.ratings || {}, lo = v.lastOrder || []; %>
+<% const npsVal = /^(10|[0-9])$/.test(String(v.nps ?? '')) ? Number(v.nps) : null; %>
+<% const reasonTitle = npsVal === null ? ui.reasonFallbackTitle : npsVal >= 9 ? s.reason.titles.promoter : npsVal >= 7 ? s.reason.titles.passive : s.reason.titles.detractor; %>
+<% const err = (name) => `<p class="field-error" id="${name}-error" role="alert"${m[name] ? '' : ' hidden'}>${h.escape(m[name] || '')}</p>`; %>
 <h1 class="sr-only"><%= s.meta.title %></h1>
 <div class="progress" aria-hidden="true"><span class="progress-bar"></span></div>
-<form id="nps" class="survey" method="post" action="/api/submit" novalidate data-start-step="<%= it.startStep %>">
+<form id="nps" class="survey" method="post" action="/api/submit" novalidate data-start-page="<%= it.startPage %>">
 <input type="hidden" name="tk" value="<%= it.token %>">
 <input type="hidden" name="src" value="<%= it.src %>">
 <% if (it.rep) { %><input type="hidden" name="rep" value="<%= it.rep %>">
 <% } %><div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+<p class="page-count" id="page-count" aria-live="polite"></p>
 
-<section class="step" data-step="1">
-<p class="intro"><%= s.intro %></p>
+<section class="step" data-step="1" tabindex="-1" aria-labelledby="q1">
+<div class="intro"><% for (const line of s.intro) { %><p><%= line %></p><% } %></div>
 <fieldset>
-<legend id="q1" class="question" tabindex="-1"><%= s.step1.question %></legend>
+<legend id="q1" class="question"><%= s.nps.question %></legend>
 <div class="scale">
-<% for (let i = 0; i <= 10; i++) { %><input class="sr-only" type="radio" name="score" id="score-<%= i %>" value="<%= i %>"<%~ String(v.score) === String(i) ? ' checked' : '' %>><label for="score-<%= i %>"><%= it.h.fa(i) %><% if (i === 0) { %><span class="sr-only"> (<%= s.step1.lowLabel %>)</span><% } else if (i === 10) { %><span class="sr-only"> (<%= s.step1.highLabel %>)</span><% } %></label>
+<% for (let i = 0; i <= 10; i++) { %><input class="sr-only" type="radio" name="nps" id="nps-<%= i %>" value="<%= i %>"<%~ npsVal === i ? ' checked' : '' %>><label for="nps-<%= i %>"><%= h.fa(i) %><% if (i === 0) { %><span class="sr-only"> (<%= s.nps.lowLabel %>)</span><% } else if (i === 10) { %><span class="sr-only"> (<%= s.nps.highLabel %>)</span><% } %></label>
 <% } %></div>
-<div class="scale-legend" aria-hidden="true"><span><%= it.h.fa(0) %> = <%= s.step1.lowLabel %></span><span><%= s.step1.highLabel %> = <%= it.h.fa(10) %></span></div>
-<p class="field-error" id="score-error" role="alert"<%~ e.score ? '' : ' hidden' %>><%= s.errors.score %></p>
+<div class="scale-legend" aria-hidden="true"><span><%= h.fa(0) %> = <%= s.nps.lowLabel %></span><span><%= s.nps.highLabel %> = <%= h.fa(10) %></span></div>
+<p class="field-error" id="nps-error" role="alert"<%~ m.nps ? '' : ' hidden' %>><%= m.nps || ui.errors.nps %></p>
 </fieldset>
-</section>
-
-<section class="step" data-step="2">
-<h2 id="q2" class="question" tabindex="-1"><%= s.step2.titles.fallback %></h2>
-<p class="hint" id="drivers-hint"><%= s.step2.hint %></p>
-<div class="chips" role="group" aria-labelledby="q2" aria-describedby="drivers-hint">
-<% for (const d of it.drivers) { %><input class="sr-only" type="checkbox" name="drivers" id="d-<%= d.id %>" value="<%= d.id %>"<%~ (v.drivers || []).includes(d.id) ? ' checked' : '' %>><label for="d-<%= d.id %>"><%= d.label %></label>
-<% } %></div>
-<label class="sr-only" for="comment"><%= s.step2.commentLabel %></label>
-<textarea id="comment" name="comment" rows="3" maxlength="<%= s.step2.commentMaxLength %>" placeholder="<%= s.step2.commentPlaceholder %>"<%~ e.comment ? ' aria-invalid="true"' : '' %>><%= v.comment || '' %></textarea>
-<p class="counter" id="comment-counter" aria-live="polite" hidden></p>
-<p class="field-error" id="comment-error" role="alert"<%~ e.comment ? '' : ' hidden' %>><%= s.errors.comment %></p>
-<div class="nav js-only">
-<button type="button" class="btn btn-ghost" data-prev><%= s.buttons.prev %></button>
-<button type="button" class="btn" data-next><%= s.buttons.next %></button>
+<div class="reason<%= npsVal === null ? '' : ' is-open' %>" id="reason-block">
+<label id="q2" class="question" for="reason"><%= reasonTitle %></label>
+<textarea id="reason" name="reason" rows="<%= s.reason.rows %>" maxlength="<%= s.reason.maxLength %>"<%~ m.reason ? ' aria-invalid="true"' : '' %> aria-describedby="reason-error"><%= v.reason || '' %></textarea>
+<p class="counter" id="reason-counter" aria-live="polite" hidden></p>
+<%~ err('reason') %>
 </div>
+<div class="nav js-only"><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="3">
-<label id="mobile-label" class="question" for="mobile"><%= s.step3.label %></label>
-<input id="mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" dir="ltr" maxlength="24" required placeholder="<%= s.step3.placeholder %>" value="<%= v.mobile || '' %>" aria-describedby="mobile-error privacy" aria-invalid="<%= e.mobile ? 'true' : 'false' %>">
-<p class="field-error" id="mobile-error" role="alert"<%~ e.mobile ? '' : ' hidden' %>><%= s.errors.mobile %></p>
-<label class="consent" id="consent"<%~ v.score !== undefined && v.score !== '' && Number(v.score) >= 9 ? ' hidden' : '' %>>
-<input type="checkbox" name="contact" value="1"<%~ v.contact ? ' checked' : '' %>>
-<span><%= s.step3.contactConsent %><span class="nojs-only"> <%= s.step3.contactConsentNoJs %></span></span>
-</label>
-<p class="privacy" id="privacy"><%= s.step3.privacy %></p>
+<section class="step" data-step="2" tabindex="-1" aria-labelledby="q3">
+<fieldset class="ratings" aria-describedby="ratings-hint">
+<legend id="q3" class="question"><%= s.ratings.title %></legend>
+<p class="hint" id="ratings-hint"><%= s.ratings.hint %></p>
+<% for (const item of s.ratings.items) { %><div class="rating" role="radiogroup" aria-labelledby="l-<%= item.key %>">
+<p class="rating-label" id="l-<%= item.key %>"><%= item.label %></p>
+<div class="rating-scale">
+<% for (let n = 1; n <= 5; n++) { %><input class="sr-only" type="radio" name="<%= item.key %>" id="<%= item.key %>-<%= n %>" value="<%= n %>" data-clearable<%~ String(rv[item.key]) === String(n) ? ' checked' : '' %>><label for="<%= item.key %>-<%= n %>"><%= h.fa(n) %></label>
+<% } %></div>
+</div>
+<% } %><%~ err('ratings') %>
+</fieldset>
+<div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
+</section>
+
+<section class="step" data-step="3" tabindex="-1" aria-labelledby="q8">
+<fieldset class="q-block">
+<legend id="q8" class="question"><%= s.lastOrder.question %></legend>
+<div class="chips">
+<% for (const o of s.lastOrder.options) { %><input class="sr-only" type="checkbox" name="last_order" id="lo-<%= o.id %>" value="<%= o.id %>"<%~ lo.includes(o.id) ? ' checked' : '' %>><label for="lo-<%= o.id %>"><%= o.label %></label>
+<% } %></div>
+<%~ err('last_order') %>
+</fieldset>
+<fieldset class="q-block">
+<legend id="q9" class="question"><%= s.paymentFit.question %></legend>
+<div class="chips">
+<% for (const o of s.paymentFit.options) { %><input class="sr-only" type="radio" name="payment_fit" id="pf-<%= o.id %>" value="<%= o.id %>" data-clearable<%~ v.paymentFit === o.id ? ' checked' : '' %>><label for="pf-<%= o.id %>"><%= o.label %></label>
+<% } %></div>
+<%~ err('payment_fit') %>
+</fieldset>
+<div class="q-block">
+<label id="q10" class="question" for="missing_product"><%= s.missingProduct.question %></label>
+<input type="text" id="missing_product" name="missing_product" maxlength="<%= s.missingProduct.maxLength %>" placeholder="<%= s.missingProduct.placeholder %>" value="<%= v.missingProduct || '' %>" autocomplete="off" enterkeyhint="next"<%~ m.missing_product ? ' aria-invalid="true"' : '' %> aria-describedby="missing_product-error">
+<%~ err('missing_product') %>
+</div>
+<div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
+</section>
+
+<section class="step" data-step="4" tabindex="-1" aria-labelledby="q11">
+<div class="q-block">
+<label id="q11" class="question" for="free_comment"><%= s.freeComment.question %></label>
+<textarea id="free_comment" name="free_comment" rows="<%= s.freeComment.rows %>" maxlength="<%= s.freeComment.maxLength %>" placeholder="<%= s.freeComment.placeholder %>"<%~ m.free_comment ? ' aria-invalid="true"' : '' %> aria-describedby="free_comment-error"><%= v.freeComment || '' %></textarea>
+<p class="counter" id="free_comment-counter" aria-live="polite" hidden></p>
+<%~ err('free_comment') %>
+</div>
+<div class="q-block">
+<label id="q12" class="question" for="mobile"><%= s.mobile.question %></label>
+<input id="mobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel" dir="ltr" maxlength="24" required placeholder="<%= ui.mobilePlaceholder %>" value="<%= v.mobile || '' %>" aria-describedby="mobile-error privacy" aria-invalid="<%= m.mobile ? 'true' : 'false' %>">
+<p class="field-error" id="mobile-error" role="alert"<%~ m.mobile ? '' : ' hidden' %>><%= m.mobile || s.mobile.error %></p>
+<label class="consent" id="consent"><input type="checkbox" name="contact_ok" value="1"<%~ v.contactOk ? ' checked' : '' %>><span><%= s.mobile.contactOk %></span></label>
+<p class="privacy" id="privacy"><%= s.mobile.privacy %></p>
+</div>
 <p class="form-error" id="form-error" role="alert"<%~ it.formError ? '' : ' hidden' %>><%= it.formError %></p>
 <div class="nav">
-<button type="button" class="btn btn-ghost js-only" data-prev><%= s.buttons.prev %></button>
-<button type="submit" class="btn" data-submit><%= s.step3.submit %></button>
+<button type="button" class="btn btn-ghost js-only" data-prev><%= ui.prev %></button>
+<button type="submit" class="btn" data-submit><%= s.mobile.submit %></button>
 </div>
 </section>
 </form>

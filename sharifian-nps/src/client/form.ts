@@ -1,26 +1,40 @@
-// Survey form enhancement: steps, auto-advance, draft, funnel events, JSON submit.
+// Survey form enhancement: 4 pages, question 2 under the score with a title that follows it, 1–5 ratings that a
+// second tap clears, question-8 chips that exclude each other, draft, funnel events and a JSON submit.
 // Without this script the server-rendered single-page form still works (classic POST).
 import { faDigits } from '../core/fa.ts';
 import { normalizeMobile } from '../core/mobile.ts';
 
 interface ClientConfig {
-  titles: { promoter: string; passive: string; detractor: string; fallback: string };
-  errors: { score: string; mobile: string; comment: string; tooFast: string; network: string };
+  titles: { promoter: string; passive: string; detractor: string };
+  fallbackTitle: string;
+  progress: string;
+  errors: { nps: string; mobile: string; network: string };
   submit: string;
   submitting: string;
-  maxLength: number;
+  limits: { reason: number; free_comment: number };
+  lastOrder: { id: string; exclusive: boolean; group: string | null }[];
+  ratingKeys: string[];
   test: boolean;
 }
 
 interface Draft {
-  score: number | null;
-  drivers: string[];
-  comment: string;
-  step: number;
+  page: number;
+  nps: string | null;
+  reason: string;
+  ratings: Record<string, string | null>;
+  lastOrder: string[];
+  paymentFit: string | null;
+  missingProduct: string;
+  freeComment: string;
+  contactOk: boolean;
 }
 
-const DRAFT_KEY = 'sharifian-nps-draft';
-const ADVANCE_DELAY_MS = 250;
+const PAGES = 4;
+const DRAFT_KEY = 'sharifian-nps-draft-v2';
+/** The page each server-side field error belongs to (mirrors FIELD_PAGE in services/submit.ts). */
+const FIELD_PAGE: Record<string, number> = {
+  nps: 1, reason: 1, ratings: 2, last_order: 3, payment_fit: 3, missing_product: 3, free_comment: 4, mobile: 4,
+};
 
 function readDraft(): Draft | null {
   try {
@@ -49,7 +63,6 @@ function clearDraft(): void {
 
 function init(): void {
   document.documentElement.classList.add('js');
-  (window as unknown as { __nps: boolean }).__nps = true;
 
   const form = document.getElementById('nps') as HTMLFormElement | null;
   const configEl = document.getElementById('nps-config');
@@ -57,33 +70,36 @@ function init(): void {
   const cfg = JSON.parse(configEl.textContent || '{}') as ClientConfig;
 
   const $ = <T extends Element>(selector: string) => form.querySelector<T>(selector);
-  const steps = Array.prototype.slice.call(form.querySelectorAll('.step')) as HTMLElement[];
+  const all = <T extends Element>(selector: string) => Array.prototype.slice.call(form.querySelectorAll(selector)) as T[];
+  const steps = all<HTMLElement>('.step');
   const bar = document.querySelector<HTMLElement>('.progress-bar');
+  const pageCount = $<HTMLElement>('#page-count');
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
   const tk = field('tk')?.value ?? '';
   const src = field('src')?.value ?? 'direct';
   const rep = field('rep')?.value ?? '';
   const title2 = $<HTMLElement>('#q2');
-  const consent = $<HTMLElement>('#consent');
-  const contact = $<HTMLInputElement>('#consent input');
-  const comment = $<HTMLTextAreaElement>('#comment');
-  const counter = $<HTMLElement>('#comment-counter');
+  const reasonBlock = $<HTMLElement>('#reason-block');
+  const reason = $<HTMLTextAreaElement>('#reason');
+  const missing = $<HTMLInputElement>('#missing_product');
+  const free = $<HTMLTextAreaElement>('#free_comment');
   const mobile = $<HTMLInputElement>('#mobile');
-  const mobileError = $<HTMLElement>('#mobile-error');
-  const scoreError = $<HTMLElement>('#score-error');
+  const consent = $<HTMLInputElement>('input[name="contact_ok"]');
   const formError = $<HTMLElement>('#form-error');
   const submitBtn = $<HTMLButtonElement>('[data-submit]');
+  const errorOf = (name: string) => $<HTMLElement>(`#${name}-error`);
 
   let current = 1;
   let busy = false;
-  let lastPointer = 0;
-  let advanceTimer = 0;
   const sent: Record<string, boolean> = {};
 
-  const track = (type: string) => {
-    if (cfg.test || sent[type]) return;
-    sent[type] = true;
-    const body = JSON.stringify({ tk, type, src });
+  const track = (type: string, extra?: Record<string, unknown>) => {
+    if (cfg.test) return;
+    if (type !== 'nps_selected') {
+      if (sent[type]) return;
+      sent[type] = true;
+    }
+    const body = JSON.stringify({ tk, type, src, ...extra });
     try {
       if (!(navigator.sendBeacon && navigator.sendBeacon('/api/events', body))) {
         fetch('/api/events', { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(
@@ -95,16 +111,32 @@ function init(): void {
     }
   };
 
-  const score = (): number | null => {
-    const checked = $<HTMLInputElement>('input[name="score"]:checked');
-    return checked ? Number(checked.value) : null;
+  const radioValue = (name: string) => $<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? null;
+  const setChecked = (name: string, value: string) => {
+    const input = all<HTMLInputElement>(`input[name="${name}"]`).find((el) => el.value === value);
+    if (input) input.checked = true;
   };
-  const drivers = () =>
-    (Array.prototype.slice.call(form.querySelectorAll('input[name="drivers"]:checked')) as HTMLInputElement[]).map(
-      (el) => el.value,
-    );
+  const nps = (): number | null => {
+    const v = radioValue('nps');
+    return v === null ? null : Number(v);
+  };
+  const lastOrder = () => all<HTMLInputElement>('input[name="last_order"]:checked').map((el) => el.value);
 
-  const save = () => writeDraft({ score: score(), drivers: drivers(), comment: comment?.value ?? '', step: current });
+  const save = () => {
+    const ratings: Record<string, string | null> = {};
+    for (const key of cfg.ratingKeys) ratings[key] = radioValue(key);
+    writeDraft({
+      page: current,
+      nps: radioValue('nps'),
+      reason: reason?.value ?? '',
+      ratings,
+      lastOrder: lastOrder(),
+      paymentFit: radioValue('payment_fit'),
+      missingProduct: missing?.value ?? '',
+      freeComment: free?.value ?? '',
+      contactOk: !!consent?.checked,
+    });
+  };
 
   const show = (el: HTMLElement | null, text?: string) => {
     if (!el) return;
@@ -115,109 +147,132 @@ function init(): void {
     if (el) el.hidden = true;
   };
 
-  const updateStep2 = () => {
-    const s = score();
-    if (!title2) return;
-    title2.textContent =
-      s === null ? cfg.titles.fallback : s >= 9 ? cfg.titles.promoter : s >= 7 ? cfg.titles.passive : cfg.titles.detractor;
+  // Question 2 sits under the score on page 1 and appears once a score is chosen; its title follows the score.
+  const updateReason = () => {
+    const s = nps();
+    if (title2) {
+      title2.textContent =
+        s === null ? cfg.fallbackTitle : s >= 9 ? cfg.titles.promoter : s >= 7 ? cfg.titles.passive : cfg.titles.detractor;
+    }
+    if (reasonBlock && s !== null) reasonBlock.classList.add('is-open');
   };
 
-  const updateConsent = () => {
-    const s = score();
-    const visible = s !== null && s <= 8;
-    if (consent) consent.hidden = !visible;
-    if (!visible && contact) contact.checked = false;
-  };
-
-  const updateCounter = () => {
-    if (!comment || !counter) return;
-    const len = comment.value.length;
-    if (len >= cfg.maxLength - 200) show(counter, `${faDigits(len)} / ${faDigits(cfg.maxLength)}`);
-    else hide(counter);
+  const counter = (input: HTMLTextAreaElement | null, max: number) => {
+    const out = input ? $<HTMLElement>(`#${input.id}-counter`) : null;
+    if (!input || !out) return;
+    const len = input.value.length;
+    if (len >= max - 200) show(out, `${faDigits(len)} / ${faDigits(max)}`);
+    else hide(out);
   };
 
   const go = (n: number, focus = true) => {
-    current = Math.max(1, Math.min(3, n));
+    current = Math.max(1, Math.min(PAGES, n));
     for (const step of steps) step.classList.toggle('is-active', Number(step.getAttribute('data-step')) === current);
-    if (bar) bar.style.width = `${(current / 3) * 100}%`;
-    updateStep2();
-    updateConsent();
+    if (bar) bar.style.width = `${(current / PAGES) * 100}%`;
+    if (pageCount) pageCount.textContent = cfg.progress.replace('{current}', faDigits(current)).replace('{total}', faDigits(PAGES));
     save();
     if (focus) {
       window.scrollTo(0, 0);
-      const target = current === 3 ? mobile : steps[current - 1]?.querySelector<HTMLElement>('.question');
-      if (target) target.focus({ preventScroll: true });
+      steps[current - 1]?.focus({ preventScroll: true });
     }
   };
 
-  const scheduleAdvance = () => {
-    window.clearTimeout(advanceTimer);
-    advanceTimer = window.setTimeout(() => go(2), ADVANCE_DELAY_MS);
+  const next = () => {
+    if (current === 1 && nps() === null) {
+      show(errorOf('nps'), cfg.errors.nps);
+      $<HTMLInputElement>('input[name="nps"]')?.focus();
+      return;
+    }
+    if (current === 2) track('page2_done');
+    if (current === 3) track('page3_done');
+    go(current + 1);
   };
 
   // Restore a draft (sessionStorage) unless the server re-rendered the form with values.
   const draft = readDraft();
-  const serverStep = Number(form.getAttribute('data-start-step')) || 1;
-  if (draft && score() === null) {
-    if (draft.score !== null) {
-      const radio = $<HTMLInputElement>(`#score-${draft.score}`);
-      if (radio) radio.checked = true;
+  const serverPage = Number(form.getAttribute('data-start-page')) || 1;
+  if (draft && nps() === null) {
+    if (draft.nps !== null) setChecked('nps', draft.nps);
+    if (reason && draft.reason) reason.value = draft.reason;
+    for (const key of cfg.ratingKeys) {
+      const value = draft.ratings?.[key];
+      if (value) setChecked(key, value);
     }
-    for (const id of draft.drivers || []) {
-      const chip = $<HTMLInputElement>(`#d-${id}`);
-      if (chip) chip.checked = true;
-    }
-    if (comment && draft.comment) comment.value = draft.comment;
-    go(draft.score === null ? 1 : Math.min(draft.step || 1, 3), false);
+    for (const id of draft.lastOrder || []) setChecked('last_order', id);
+    if (draft.paymentFit) setChecked('payment_fit', draft.paymentFit);
+    if (missing && draft.missingProduct) missing.value = draft.missingProduct;
+    if (free && draft.freeComment) free.value = draft.freeComment;
+    if (consent) consent.checked = !!draft.contactOk;
+    go(draft.nps === null ? 1 : Math.min(draft.page || 1, PAGES), false);
   } else {
-    go(serverStep, false);
+    go(serverPage, false);
   }
-  updateCounter();
+  updateReason();
+  counter(reason, cfg.limits.reason);
+  counter(free, cfg.limits.free_comment);
   track('view');
 
-  const markPointer = () => {
-    lastPointer = Date.now();
+  // Ratings and question 9: a second tap on the chosen option clears it (radios cannot do that natively).
+  let pressed: { input: HTMLInputElement; was: boolean } | null = null;
+  const remember = (event: Event) => {
+    const target = event.target as HTMLElement;
+    const label = target.closest('label');
+    const input = target instanceof HTMLInputElement ? target : (label?.control as HTMLInputElement | null | undefined);
+    pressed = input && input.type === 'radio' && input.hasAttribute('data-clearable') ? { input, was: input.checked } : null;
   };
-  form.addEventListener('pointerdown', markPointer, true);
-  form.addEventListener('mousedown', markPointer, true);
-  form.addEventListener('touchstart', markPointer, { capture: true, passive: true });
+  form.addEventListener('pointerdown', remember, true);
+  form.addEventListener('mousedown', remember, true);
+  form.addEventListener('touchstart', remember, { capture: true, passive: true });
 
-  // Auto-advance only for touch/mouse. Arrow keys inside a radio group also fire "click",
-  // so keyboard users stay on step 1 and press Enter to continue.
   form.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
-    if (target instanceof HTMLInputElement && target.name === 'score' && Date.now() - lastPointer < 1500) {
-      scheduleAdvance();
+    // A tap on a label fires two clicks (label, then input): act on the input's click only.
+    if (target instanceof HTMLInputElement && target.type === 'radio') {
+      if (pressed && pressed.input === target && pressed.was) {
+        target.checked = false;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      pressed = null;
     }
-    if (target.closest('[data-next]')) {
-      track('step2_done');
-      go(current + 1);
-    }
+    if (target.closest('[data-next]')) next();
     if (target.closest('[data-prev]')) go(current - 1);
   });
 
   form.addEventListener('change', (event) => {
     const target = event.target as HTMLInputElement;
-    if (target.name === 'score') {
-      hide(scoreError);
-      track('score_selected');
-      updateStep2();
-      updateConsent();
+    if (target.name === 'nps') {
+      hide(errorOf('nps'));
+      updateReason();
+      track('nps_selected', { nps: Number(target.value) });
+    }
+    // Question 8: an exclusive option stands alone; options of one group exclude each other.
+    if (target.name === 'last_order' && target.checked) {
+      const me = cfg.lastOrder.find((o) => o.id === target.value);
+      for (const other of all<HTMLInputElement>('input[name="last_order"]:checked')) {
+        if (other === target) continue;
+        const o = cfg.lastOrder.find((x) => x.id === other.value);
+        if (me?.exclusive || o?.exclusive || (me?.group && me.group === o?.group)) other.checked = false;
+      }
+      hide(errorOf('last_order'));
     }
     save();
   });
 
   form.addEventListener('keydown', (event) => {
     const target = event.target as HTMLInputElement;
-    if (event.key === 'Enter' && target.name === 'score') {
+    // Keyboard equivalent of the second tap: Delete or Backspace clears a rating / question 9.
+    if ((event.key === 'Delete' || event.key === 'Backspace') && target.type === 'radio' && target.hasAttribute('data-clearable')) {
       event.preventDefault();
-      if (score() !== null) go(2);
+      target.checked = false;
+      save();
     }
   });
 
   let saveTimer = 0;
-  comment?.addEventListener('input', () => {
-    updateCounter();
+  form.addEventListener('input', (event) => {
+    const target = event.target as HTMLElement;
+    if (target === reason) counter(reason, cfg.limits.reason);
+    if (target === free) counter(free, cfg.limits.free_comment);
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(save, 300);
   });
@@ -225,13 +280,13 @@ function init(): void {
   mobile?.addEventListener('blur', () => {
     if (mobile.value.trim() && !normalizeMobile(mobile.value)) {
       mobile.setAttribute('aria-invalid', 'true');
-      show(mobileError, cfg.errors.mobile);
+      show(errorOf('mobile'), cfg.errors.mobile);
     }
   });
   mobile?.addEventListener('input', () => {
     if (mobile.getAttribute('aria-invalid') === 'true' && normalizeMobile(mobile.value)) {
       mobile.setAttribute('aria-invalid', 'false');
-      hide(mobileError);
+      hide(errorOf('mobile'));
     }
   });
 
@@ -239,39 +294,46 @@ function init(): void {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (current < 3) {
-      if (current === 1 && score() === null) show(scoreError, cfg.errors.score);
-      else go(current + 1);
+    // Enter inside a page moves on; only the last page submits.
+    if (current < PAGES) {
+      next();
       return;
     }
     if (busy) return;
     hide(formError);
 
-    const s = score();
+    const s = nps();
     if (s === null) {
       go(1);
-      show(scoreError, cfg.errors.score);
+      show(errorOf('nps'), cfg.errors.nps);
       return;
     }
     const normalized = normalizeMobile(mobile?.value ?? '');
     if (!normalized) {
       mobile?.setAttribute('aria-invalid', 'true');
-      show(mobileError, cfg.errors.mobile);
+      show(errorOf('mobile'), cfg.errors.mobile);
       mobile?.focus();
       return;
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       tk,
       src,
       rep,
       website: field('website')?.value ?? '',
-      score: s,
-      drivers: drivers(),
-      comment: comment?.value ?? '',
+      nps: s,
+      reason: reason?.value ?? '',
+      last_order: lastOrder(),
+      payment_fit: radioValue('payment_fit'),
+      missing_product: missing?.value ?? '',
+      free_comment: free?.value ?? '',
       mobile: normalized,
-      contact: !!contact && contact.checked && !consent?.hidden,
+      contact_ok: !!consent?.checked,
     };
+    for (const key of cfg.ratingKeys) {
+      const value = radioValue(key);
+      payload[key] = value === null ? null : Number(value);
+    }
 
     busy = true;
     if (submitBtn) {
@@ -298,7 +360,7 @@ function init(): void {
         res
           .json()
           .catch(() => ({}))
-          .then((body: { error?: string; message?: string; fields?: Record<string, string> }) => {
+          .then((body: { error?: string; message?: string; messages?: Record<string, string> }) => {
             window.clearTimeout(timeout);
             if (res.status === 201) {
               clearDraft();
@@ -315,17 +377,15 @@ function init(): void {
               return;
             }
             done();
-            if (body.error === 'invalid' && body.fields) {
-              if (body.fields.score) {
-                go(1);
-                show(scoreError, cfg.errors.score);
-              } else if (body.fields.comment) {
-                go(2);
-                show($<HTMLElement>('#comment-error'), cfg.errors.comment);
-              } else {
-                mobile?.setAttribute('aria-invalid', 'true');
-                show(mobileError, cfg.errors.mobile);
+            if (body.error === 'invalid' && body.messages) {
+              let first = PAGES;
+              for (const [name, text] of Object.entries(body.messages)) {
+                show(errorOf(name), text);
+                first = Math.min(first, FIELD_PAGE[name] ?? PAGES);
+                const input = name === 'mobile' ? mobile : name === 'reason' ? reason : name === 'free_comment' ? free : name === 'missing_product' ? missing : null;
+                input?.setAttribute('aria-invalid', 'true');
               }
+              if (first < current) go(first);
               return;
             }
             show(formError, body.message || cfg.errors.network);

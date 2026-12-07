@@ -1,16 +1,25 @@
 // Dashboard analytics — pure functions over plain rows (no I/O). With a few thousand rows at most,
 // computing in TypeScript is simpler to read and test than SQL aggregation.
+import type { Ratings } from './answers.ts';
 import { tehranDayKey } from './date.ts';
+import type { FollowupAnswers } from './followup.ts';
 import { npsFromCounts, type Category, type NpsSummary } from './nps.ts';
 import { normalizeFa } from './themes.ts';
 
 export interface Row {
   id: number;
   mobile: string;
-  score: number;
+  nps: number;
   category: Category;
-  drivers: string[];
-  comment: string | null;
+  /** Question 2. */
+  reason: string | null;
+  ratings: Ratings;
+  /** Question 8 option ids ([] when skipped). */
+  lastOrder: string[];
+  paymentFit: string | null;
+  missingProduct: string | null;
+  /** Question 11. */
+  freeComment: string | null;
   contactOk: boolean;
   src: string;
   rep: string | null;
@@ -21,6 +30,7 @@ export interface Row {
   followupNote: string | null;
   followupBy: string | null;
   followupAt: string | null;
+  followupAnswers: FollowupAnswers;
   themes: string[];
   featured: boolean;
   customerId: number | null;
@@ -43,6 +53,8 @@ export interface CustomerLite {
 export interface EventLite {
   sessionId: string;
   type: string;
+  /** The score on `nps_selected` events. */
+  nps: number | null;
   src: string;
   day: string;
 }
@@ -113,14 +125,14 @@ export function summarize(rows: readonly Row[]): NpsSummary {
     if (r.category === 'promoter') p++;
     else if (r.category === 'passive') pa++;
     else d++;
-    sum += r.score;
+    sum += r.nps;
   }
   return npsFromCounts(p, pa, d, sum);
 }
 
 export function histogram(rows: readonly Row[]): number[] {
   const counts = Array.from({ length: 11 }, () => 0);
-  for (const r of rows) counts[r.score] = (counts[r.score] ?? 0) + 1;
+  for (const r of rows) counts[r.nps] = (counts[r.nps] ?? 0) + 1;
   return counts;
 }
 
@@ -195,8 +207,10 @@ export function groupNps(
     .sort((a, b) => (a.key === UNKNOWN_KEY ? 1 : 0) - (b.key === UNKNOWN_KEY ? 1 : 0) || b.n - a.n || a.label.localeCompare(b.label, 'fa'));
 }
 
+export const FUNNEL_KEYS = ['view', 'nps_selected', 'page2_done', 'page3_done', 'submitted'] as const;
+
 export interface FunnelStep {
-  key: 'view' | 'score_selected' | 'step2_done' | 'submitted';
+  key: (typeof FUNNEL_KEYS)[number];
   count: number;
   /** Share of the first step (views). */
   ofFirst: number | null;
@@ -205,7 +219,7 @@ export interface FunnelStep {
 }
 
 export function funnel(events: readonly EventLite[]): FunnelStep[] {
-  const keys = ['view', 'score_selected', 'step2_done', 'submitted'] as const;
+  const keys = FUNNEL_KEYS;
   const sessions = new Map<string, Set<string>>(keys.map((k) => [k, new Set<string>()]));
   for (const e of events) sessions.get(e.type)?.add(e.sessionId);
   const counts = keys.map((k) => sessions.get(k)?.size ?? 0);
@@ -220,67 +234,6 @@ export function funnel(events: readonly EventLite[]): FunnelStep[] {
       dropFromPrev: prev ? 1 - count / prev : null,
     };
   });
-}
-
-export interface DriverStat {
-  id: string;
-  label: string;
-  promoters: number;
-  passives: number;
-  detractors: number;
-  /** Share of promoters / detractors who picked it (0..1); null when the group is empty. */
-  ofPromoters: number | null;
-  ofDetractors: number | null;
-}
-
-/** For each chip: how often promoters vs detractors picked it. Strengths first, pains last. */
-export function driverMatrix(rows: readonly Row[], drivers: readonly { id: string; label: string }[]): DriverStat[] {
-  const s = summarize(rows);
-  const stats = drivers.map((d) => {
-    let promoters = 0;
-    let passives = 0;
-    let detractors = 0;
-    for (const r of rows) {
-      if (!r.drivers.includes(d.id)) continue;
-      if (r.category === 'promoter') promoters++;
-      else if (r.category === 'passive') passives++;
-      else detractors++;
-    }
-    return {
-      id: d.id,
-      label: d.label,
-      promoters,
-      passives,
-      detractors,
-      ofPromoters: s.promoters ? promoters / s.promoters : null,
-      ofDetractors: s.detractors ? detractors / s.detractors : null,
-    };
-  });
-  return stats.sort((a, b) => b.promoters - b.detractors - (a.promoters - a.detractors) || b.promoters - a.promoters);
-}
-
-export interface Highlight {
-  id: string;
-  label: string;
-  count: number;
-  /** Share of the group that picked it (0..1). */
-  share: number | null;
-}
-
-/** Top 3 strengths (chips promoters picked) and top 3 pains (chips detractors + passives picked). */
-export function strengthsAndPains(rows: readonly Row[], drivers: readonly { id: string; label: string }[]) {
-  const s = summarize(rows);
-  const critics = s.detractors + s.passives;
-  const top = (count: (d: DriverStat) => number, total: number): Highlight[] =>
-    driverMatrix(rows, drivers)
-      .map((d) => ({ id: d.id, label: d.label, count: count(d), share: total ? count(d) / total : null }))
-      .filter((h) => h.count > 0)
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'fa'))
-      .slice(0, 3);
-  return {
-    strengths: top((d) => d.promoters, s.promoters),
-    pains: top((d) => d.detractors + d.passives, critics),
-  };
 }
 
 export interface ThemeStat {
@@ -307,21 +260,28 @@ export function themeBreakdown(rows: readonly Row[], themes: readonly { id: stri
     .sort((a, b) => b.total - a.total);
 }
 
-/** Featured quotes first (newest first), then the longest comments, alternating detractor/promoter. Identical texts once. */
-export function selectQuotes(rows: readonly Row[], limit = 10): Row[] {
+/** The text a response is quoted by: question 2 if it says something, otherwise question 11. */
+export function quoteText(r: Pick<Row, 'reason' | 'freeComment'>): string | null {
+  return [r.reason, r.freeComment].find((t): t is string => !!t && normalizeFa(t).length >= 12) ?? null;
+}
+
+/** Featured quotes first (newest first), then the longest texts, alternating detractor/promoter. Identical texts once. */
+export function selectQuotes(rows: readonly Row[], limit = 10): (Row & { quote: string })[] {
   const seen = new Set<string>();
-  const usable = rows.filter((r) => {
-    const text = normalizeFa(r.comment ?? '');
-    if (text.length < 12 || seen.has(text)) return false;
-    seen.add(text);
-    return true;
-  });
+  const usable: (Row & { quote: string })[] = [];
+  for (const r of rows) {
+    const quote = quoteText(r);
+    const key = quote ? normalizeFa(quote) : '';
+    if (!quote || seen.has(key)) continue;
+    seen.add(key);
+    usable.push({ ...r, quote });
+  }
   const featured = usable.filter((r) => r.featured).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const picked = featured.slice(0, limit);
   const byLength = (cat: Category) =>
     usable
       .filter((r) => !r.featured && r.category === cat)
-      .sort((a, b) => (b.comment?.length ?? 0) - (a.comment?.length ?? 0) || a.id - b.id);
+      .sort((a, b) => b.quote.length - a.quote.length || a.id - b.id);
   const pools = [byLength('detractor'), byLength('promoter'), byLength('passive')];
   let turn = 0;
   while (picked.length < limit && pools.some((p) => p.length > 0)) {
@@ -335,15 +295,19 @@ export function selectQuotes(rows: readonly Row[], limit = 10): Row[] {
 
 const TIER_ORDER: Record<string, number> = { A: 0, B: 1, C: 2 };
 
-/** Detractors to call back: tier A first, then unhandled, then oldest. */
+/**
+ * The call queue: every response that entered follow-up (D104). Open calls first; within them detractors,
+ * then tier A, then the oldest (spec §6.14).
+ */
 export function followupList(rows: readonly Row[], nowMs: number) {
   return rows
-    .filter((r) => r.category === 'detractor')
+    .filter((r) => r.followupStatus !== 'none')
     .map((r) => ({ ...r, overdue: r.followupStatus === 'todo' && nowMs - Date.parse(r.createdAt) > OVERDUE_MS }))
     .sort(
       (a, b) =>
-        (TIER_ORDER[a.tier ?? ''] ?? 3) - (TIER_ORDER[b.tier ?? ''] ?? 3) ||
         Number(b.followupStatus === 'todo') - Number(a.followupStatus === 'todo') ||
+        Number(b.category === 'detractor') - Number(a.category === 'detractor') ||
+        (TIER_ORDER[a.tier ?? ''] ?? 3) - (TIER_ORDER[b.tier ?? ''] ?? 3) ||
         a.createdAt.localeCompare(b.createdAt),
     );
 }

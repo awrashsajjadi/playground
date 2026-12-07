@@ -1,11 +1,12 @@
 // All SQL in one place, as prepared statements.
+import type { FollowupStatus } from '../config.ts';
 import type { CustomerRecord } from '../core/customers-csv.ts';
 import type { Category } from '../core/nps.ts';
 import type { DB } from './db.ts';
 
+export type { FollowupStatus };
 export type ResponseKind = 'live' | 'test' | 'demo';
-export type EventType = 'view' | 'score_selected' | 'step2_done' | 'submitted';
-export type FollowupStatus = 'none' | 'todo' | 'called' | 'resolved' | 'unreachable';
+export type EventType = 'view' | 'nps_selected' | 'page2_done' | 'page3_done' | 'submitted';
 
 export interface CustomerMatch {
   id: number;
@@ -15,13 +16,26 @@ export interface CustomerMatch {
   value_tier: string | null;
 }
 
-export interface NewResponse {
+/** The answer columns of a response (spec §4), shared by inserts and reads. */
+export interface Answers {
+  nps: number;
+  category: Category;
+  reason: string | null;
+  r_quality: number | null;
+  r_consistency: number | null;
+  r_ordering: number | null;
+  r_sales_team: number | null;
+  r_price: number | null;
+  /** JSON array of option ids, or null when question 8 was skipped. */
+  last_order: string | null;
+  payment_fit: string | null;
+  missing_product: string | null;
+  free_comment: string | null;
+}
+
+export interface NewResponse extends Answers {
   mobile: string;
   customer_id: number | null;
-  score: number;
-  category: Category;
-  drivers: string;
-  comment: string | null;
   contact_ok: 0 | 1;
   src: string;
   rep: string | null;
@@ -34,15 +48,11 @@ export interface NewResponse {
   kind: ResponseKind;
 }
 
-/** Response joined with its customer — the row shape used by exports (and later the dashboard). */
-export interface ResponseRow {
+/** Response joined with its customer — the row shape used by the dashboard, exports and the call form. */
+export interface ResponseRow extends Answers {
   id: number;
   mobile: string;
   customer_id: number | null;
-  score: number;
-  category: Category;
-  drivers: string;
-  comment: string | null;
   contact_ok: number;
   src: string;
   rep: string | null;
@@ -52,6 +62,7 @@ export interface ResponseRow {
   followup_note: string | null;
   followup_by: string | null;
   followup_at: string | null;
+  followup_answers: string | null;
   theme_tags: string;
   featured: number;
   kind: ResponseKind;
@@ -81,11 +92,23 @@ export interface CustomerRow extends CustomerRecord {
   is_demo: number;
 }
 
+export interface EventRow {
+  session_id: string;
+  type: EventType;
+  nps: number | null;
+  src: string;
+  created_at: string;
+}
+
 const RESPONSE_COLUMNS = `
-  r.id, r.mobile, r.customer_id, r.score, r.category, r.drivers, r.comment, r.contact_ok, r.src, r.rep,
-  r.duration_ms, r.created_at, r.followup_status, r.followup_note, r.followup_by, r.followup_at,
+  r.id, r.mobile, r.customer_id, r.nps, r.category, r.reason,
+  r.r_quality, r.r_consistency, r.r_ordering, r.r_sales_team, r.r_price,
+  r.last_order, r.payment_fit, r.missing_product, r.free_comment, r.contact_ok, r.src, r.rep,
+  r.duration_ms, r.created_at, r.followup_status, r.followup_note, r.followup_by, r.followup_at, r.followup_answers,
   r.theme_tags, r.featured, r.kind,
   c.name, c.company, c.city, c.province, c.customer_type, c.value_tier, c.sales_rep`;
+
+const TIER_ORDER_SQL = "CASE c.value_tier WHEN 'A' THEN 0 WHEN 'B' THEN 1 WHEN 'C' THEN 2 ELSE 3 END";
 
 export function createRepo(db: DB) {
   const s = {
@@ -96,18 +119,25 @@ export function createRepo(db: DB) {
       "SELECT 1 AS x FROM responses WHERE mobile = ? AND kind = 'live'",
     ),
     insertResponse: db.prepare<NewResponse>(`
-      INSERT INTO responses (mobile, customer_id, score, category, drivers, comment, contact_ok, src, rep,
+      INSERT INTO responses (mobile, customer_id, nps, category, reason,
+        r_quality, r_consistency, r_ordering, r_sales_team, r_price,
+        last_order, payment_fit, missing_product, free_comment, contact_ok, src, rep,
         duration_ms, ip_hash, user_agent, created_at, followup_status, theme_tags, kind)
-      VALUES (@mobile, @customer_id, @score, @category, @drivers, @comment, @contact_ok, @src, @rep,
+      VALUES (@mobile, @customer_id, @nps, @category, @reason,
+        @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_price,
+        @last_order, @payment_fit, @missing_product, @free_comment, @contact_ok, @src, @rep,
         @duration_ms, @ip_hash, @user_agent, @created_at, @followup_status, @theme_tags, @kind)`),
     insertDuplicate: db.prepare<[string, number, string]>(
-      'INSERT INTO duplicate_attempts (mobile, score, created_at) VALUES (?, ?, ?)',
+      'INSERT INTO duplicate_attempts (mobile, nps, created_at) VALUES (?, ?, ?)',
     ),
-    insertEvent: db.prepare<[string, EventType, string, string]>(
-      'INSERT OR IGNORE INTO events (session_id, type, src, created_at) VALUES (?, ?, ?, ?)',
-    ),
-    commentsForRetag: db.prepare<[], { id: number; comment: string | null; theme_tags: string }>(
-      'SELECT id, comment, theme_tags FROM responses',
+    // One row per (session, step). Re-choosing the score keeps the row and stores the latest value, since the
+    // drop-off analysis needs the score the visitor had when they left (D106).
+    insertEvent: db.prepare<[string, EventType, number | null, string, string]>(`
+      INSERT INTO events (session_id, type, nps, src, created_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(session_id, type) DO UPDATE SET nps = excluded.nps
+      WHERE events.type = 'nps_selected' AND events.nps IS NOT excluded.nps`),
+    textsForRetag: db.prepare<[], { id: number; reason: string | null; free_comment: string | null; theme_tags: string }>(
+      'SELECT id, reason, free_comment, theme_tags FROM responses',
     ),
     setThemeTags: db.prepare<[string, number]>('UPDATE responses SET theme_tags = ? WHERE id = ?'),
     rematch: db.prepare(`
@@ -141,33 +171,35 @@ export function createRepo(db: DB) {
         (SELECT COUNT(*) FROM responses WHERE kind = 'demo') AS demo,
         (SELECT COUNT(*) FROM responses WHERE kind = 'test') AS test,
         (SELECT COUNT(*) FROM responses WHERE kind <> 'test' AND customer_id IS NOT NULL) AS matched,
-        (SELECT COUNT(*) FROM responses WHERE kind <> 'test' AND category = 'detractor' AND followup_status = 'todo') AS todo,
+        (SELECT COUNT(*) FROM responses WHERE kind <> 'test' AND followup_status = 'todo') AS todo,
         (SELECT COUNT(*) FROM customers) AS customers,
         (SELECT COUNT(*) FROM customers WHERE is_demo = 1) AS demo_customers,
         (SELECT COUNT(*) FROM duplicate_attempts) AS duplicates`),
-    scores: db.prepare<[], { score: number }>("SELECT score FROM responses WHERE kind <> 'test'"),
+    npsScores: db.prepare<[], { nps: number }>("SELECT nps FROM responses WHERE kind <> 'test'"),
     responsesForExport: db.prepare<[], ResponseRow>(`
       SELECT ${RESPONSE_COLUMNS} FROM responses r LEFT JOIN customers c ON c.id = r.customer_id
       WHERE r.kind <> 'test' ORDER BY r.created_at`),
+    responseById: db.prepare<[number], ResponseRow>(`
+      SELECT ${RESPONSE_COLUMNS} FROM responses r LEFT JOIN customers c ON c.id = r.customer_id
+      WHERE r.id = ? AND r.kind <> 'test'`),
+    // The call queue (spec §6.14): open calls first, then detractors, then tier A, then the oldest.
     followups: db.prepare<[], ResponseRow>(`
       SELECT ${RESPONSE_COLUMNS} FROM responses r LEFT JOIN customers c ON c.id = r.customer_id
-      WHERE r.kind <> 'test' AND r.category = 'detractor'
-      ORDER BY CASE c.value_tier WHEN 'A' THEN 0 WHEN 'B' THEN 1 WHEN 'C' THEN 2 ELSE 3 END, r.created_at`),
+      WHERE r.kind <> 'test' AND r.followup_status <> 'none'
+      ORDER BY r.followup_status <> 'todo', r.category <> 'detractor', ${TIER_ORDER_SQL}, r.created_at`),
     nonRespondents: db.prepare<[], CustomerRow>(`
       SELECT * FROM customers c
       WHERE NOT EXISTS (SELECT 1 FROM responses r WHERE r.mobile = c.mobile AND r.kind <> 'test')
-      ORDER BY CASE c.value_tier WHEN 'A' THEN 0 WHEN 'B' THEN 1 WHEN 'C' THEN 2 ELSE 3 END, c.sales_rep, c.name`),
+      ORDER BY ${TIER_ORDER_SQL}, c.sales_rep, c.name`),
     customersLite: db.prepare<[], { city: string | null; customer_type: string | null; value_tier: string | null; sales_rep: string | null }>(
       'SELECT city, customer_type, value_tier, sales_rep FROM customers',
     ),
-    events: db.prepare<[], { session_id: string; type: string; src: string; created_at: string }>(
-      'SELECT session_id, type, src, created_at FROM events',
-    ),
+    events: db.prepare<[], EventRow>('SELECT session_id, type, nps, src, created_at FROM events'),
     responseReps: db.prepare<[], { rep: string }>(
       "SELECT DISTINCT rep FROM responses WHERE rep IS NOT NULL AND rep <> '' AND kind <> 'test'",
     ),
-    updateFollowup: db.prepare<[string, string | null, string | null, string, number]>(`
-      UPDATE responses SET followup_status = ?, followup_note = ?, followup_by = ?, followup_at = ?
+    updateFollowup: db.prepare<[string, string | null, string | null, string | null, string, number]>(`
+      UPDATE responses SET followup_status = ?, followup_note = ?, followup_answers = ?, followup_by = ?, followup_at = ?
       WHERE id = ? AND kind <> 'test'`),
     setFeatured: db.prepare<[number, number]>("UPDATE responses SET featured = ? WHERE id = ? AND kind <> 'test'"),
     deleteByMobile: db.prepare<[string]>('DELETE FROM responses WHERE mobile = ?'),
@@ -178,13 +210,13 @@ export function createRepo(db: DB) {
     findCustomerByMobile: (mobile: string) => s.customerByMobile.get(mobile),
     hasLiveResponse: (mobile: string) => s.liveResponseExists.get(mobile) !== undefined,
     insertResponse: (row: NewResponse) => Number(s.insertResponse.run(row).lastInsertRowid),
-    insertDuplicate: (mobile: string, score: number, createdAt: string) => {
-      s.insertDuplicate.run(mobile, score, createdAt);
+    insertDuplicate: (mobile: string, nps: number, createdAt: string) => {
+      s.insertDuplicate.run(mobile, nps, createdAt);
     },
-    /** Each (session, step) is stored once; returns false when it was already there. */
-    insertEvent: (sessionId: string, type: EventType, src: string, createdAt: string) =>
-      s.insertEvent.run(sessionId, type, src, createdAt).changes > 0,
-    commentsForRetag: () => s.commentsForRetag.all(),
+    /** Returns false when that step of that session was already stored (and, for the score, unchanged). */
+    insertEvent: (sessionId: string, type: EventType, src: string, createdAt: string, nps: number | null = null) =>
+      s.insertEvent.run(sessionId, type, type === 'nps_selected' ? nps : null, src, createdAt).changes > 0,
+    textsForRetag: () => s.textsForRetag.all(),
     setThemeTags: (id: number, tagsJson: string) => {
       s.setThemeTags.run(tagsJson, id);
     },
@@ -199,15 +231,18 @@ export function createRepo(db: DB) {
     },
     distinctReps: () => s.distinctReps.all().map((r) => r.rep),
     stats: () => s.stats.get()!,
-    scores: () => s.scores.all().map((r) => r.score),
+    npsScores: () => s.npsScores.all().map((r) => r.nps),
     responsesForExport: () => s.responsesForExport.all(),
+    responseById: (id: number) => s.responseById.get(id),
     followups: () => s.followups.all(),
     nonRespondents: () => s.nonRespondents.all(),
     customersLite: () => s.customersLite.all(),
     events: () => s.events.all(),
     responseReps: () => s.responseReps.all().map((r) => r.rep),
-    updateFollowup: (id: number, status: string, note: string | null, by: string | null, at: string) =>
-      s.updateFollowup.run(status, note, by, at, id).changes > 0,
+    updateFollowup: (
+      id: number,
+      update: { status: FollowupStatus; note: string | null; answers: string | null; by: string | null; at: string },
+    ) => s.updateFollowup.run(update.status, update.note, update.answers, update.by, update.at, id).changes > 0,
     setFeatured: (id: number, featured: boolean) => s.setFeatured.run(featured ? 1 : 0, id).changes > 0,
     deleteResponsesByMobile: (mobile: string) => s.deleteByMobile.run(mobile).changes,
     deleteTestResponses: () => s.deleteTest.run().changes,

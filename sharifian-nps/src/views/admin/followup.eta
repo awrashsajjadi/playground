@@ -1,0 +1,50 @@
+<% layout('./layout', { title: 'ثبت تماس' }) %>
+<% const r = it.r, h = it.h, s = it.survey, v = it.values || {}, e = it.errors || {}, ea = e.answers || {}; %>
+<% const answers = v.answers || {}; const errText = (code) => code === 'too_long' ? 'متن بلندتر از حد مجاز است.' : 'مقدار معتبر نیست.'; %>
+<p class="crumbs"><a href="<%= it.backUrl %>">→ برگشت به صف پیگیری</a></p>
+<h1>ثبت تماس: <%= r.name || 'مشتری مچ‌نشده' %></h1>
+
+<div class="grid-2 call">
+<section class="card">
+<h2>مشتری و پاسخ</h2>
+<dl class="facts">
+<div><dt>موبایل</dt><dd><a href="tel:<%= r.mobile %>" dir="ltr"><%= r.mobile %></a></dd></div>
+<div><dt>شرکت و شهر</dt><dd><%= [r.company, r.city].filter(Boolean).join(' · ') || '—' %></dd></div>
+<div><dt>سطح و کارشناس</dt><dd><%= r.tier ? 'سطح ' + r.tier : '—' %><%= r.rep ? ' · ' + r.rep : '' %></dd></div>
+<div><dt>امتیاز</dt><dd><span class="cat"><i class="sw sw-<%= r.category %>"></i><strong><%= h.fa(r.nps) %></strong> — <%= r.categoryLabel %></span></dd></div>
+<div><dt>اجازه‌ی تماس</dt><dd><%= r.contactOk ? 'دارد ✅' : 'ندارد' %></dd></div>
+<div><dt>کانال و زمان</dt><dd><%= r.channel %> · <%= r.when %></dd></div>
+</dl>
+<h3>جواب‌های نظرسنجی</h3>
+<dl class="answers">
+<div><dt>دلیل امتیاز</dt><dd><%= r.reason || '—' %></dd></div>
+<% for (const x of r.ratings) { %><div><dt><%= x.label %></dt><dd><%= x.value === null ? '—' : h.fa(x.value) + ' از ۵' %></dd></div>
+<% } %><div><dt><%= s.lastOrder.question %></dt><dd><%= r.lastOrder.join('، ') || '—' %></dd></div>
+<div><dt><%= s.paymentFit.question %></dt><dd><%= r.paymentFit || '—' %></dd></div>
+<div><dt>محصول درخواستی</dt><dd><%= r.missingProduct || '—' %></dd></div>
+<div><dt>حرف آخر</dt><dd><%= r.freeComment || '—' %></dd></div>
+</dl>
+</section>
+
+<form class="card stack call-form" method="post" action="/admin/followups/<%= r.id %>">
+<input type="hidden" name="_csrf" value="<%= it.csrf %>">
+<input type="hidden" name="back" value="<%= it.back %>">
+<h2>نتیجه‌ی تماس</h2>
+<label class="field">وضعیت
+<select name="status"<%~ e.status ? ' aria-invalid="true"' : '' %>><% for (const st of it.statuses) { %><option value="<%= st %>"<%~ String(v.status) === st ? ' selected' : '' %>><%= s.ui.followupStatus[st] %></option><% } %></select>
+</label>
+<% for (const q of s.followup.questions) { const val = answers[q.id], name = 'a_' + q.id; %><label class="field"><%= q.label %>
+<% if (q.type === 'text') { %><input type="text" name="<%= name %>" maxlength="<%= q.maxLength || 300 %>" value="<%= val ?? '' %>"<%~ ea[q.id] ? ' aria-invalid="true"' : '' %>>
+<% } else if (q.type === 'choice') { %><select name="<%= name %>"<%~ ea[q.id] ? ' aria-invalid="true"' : '' %>><option value="">—</option><% for (const o of q.options) { %><option value="<%= o.id %>"<%~ String(val ?? '') === o.id ? ' selected' : '' %>><%= o.label %></option><% } %></select>
+<% } else { %><select name="<%= name %>"<%~ ea[q.id] ? ' aria-invalid="true"' : '' %>><option value="">—</option><% for (let n = q.min; n <= q.max; n++) { %><option value="<%= n %>"<%~ String(val ?? '') === String(n) ? ' selected' : '' %>><%= h.fa(n) %></option><% } %></select>
+<% } %><% if (ea[q.id]) { %><span class="field-error"><%= errText(ea[q.id]) %></span><% } %></label>
+<% } %><label class="field">یادداشت
+<textarea name="note" rows="3" maxlength="<%= it.noteMax %>"<%~ e.note ? ' aria-invalid="true"' : '' %>><%= v.note || '' %></textarea>
+<% if (e.note) { %><span class="field-error"><%= errText(e.note) %></span><% } %></label>
+<div class="actions">
+<button type="submit" class="btn">ذخیره</button>
+<a class="btn btn-ghost" href="<%= it.backUrl %>">انصراف</a>
+</div>
+<p class="muted small">وضعیت فعلی: <%= r.statusLabel %><% if (r.by) { %> · آخرین ثبت: <%= r.by %>، <%= r.at %><% } %>. همه‌ی سؤال‌ها اختیاری‌اند.</p>
+</form>
+</div>

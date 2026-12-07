@@ -108,7 +108,7 @@ export function adminRoutes(app: FastifyInstance, ctx: AppContext): void {
     const flash = q.msg && FLASH[q.msg] ? FLASH[q.msg]!(q.n ?? '0') : null;
     return page(req, reply, 'home', {
       stats,
-      nps: computeNps(repo.scores()),
+      nps: computeNps(repo.npsScores()),
       state,
       countdown,
       opensAt: faFullDateTime(config.opensAt),

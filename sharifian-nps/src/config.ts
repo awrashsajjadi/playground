@@ -3,53 +3,53 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LAST_ORDER_IDS, PAYMENT_FIT_IDS, RATING_KEYS, type OptionDef, type RatingKey } from './core/answers.ts';
 import { tehranDayKey } from './core/date.ts';
+import type { FollowupQuestion } from './core/followup.ts';
 import type { ThemeDef } from './core/themes.ts';
 
-export const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const FOLLOWUP_STATUSES_ALL = ['none', 'todo', 'called', 'resolved', 'unreachable'] as const;
+export type FollowupStatus = (typeof FOLLOWUP_STATUSES_ALL)[number];
 
-export interface DriverDef {
-  id: string;
-  label: string;
-}
+export const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export interface SurveyConfig {
   brand: { name: string; shopUrl: string };
   meta: { title: string; description: string };
-  intro: string;
-  step1: { question: string; lowLabel: string; highLabel: string };
-  step2: {
-    titles: { promoter: string; passive: string; detractor: string; fallback: string };
-    hint: string;
-    commentLabel: string;
-    commentPlaceholder: string;
-    commentMaxLength: number;
-  };
-  drivers: DriverDef[];
-  step3: {
-    label: string;
-    placeholder: string;
-    contactConsent: string;
-    contactConsentNoJs: string;
-    privacy: string;
-    submit: string;
-    submitting: string;
-  };
-  buttons: { next: string; prev: string };
+  /** One or two short lines above question 1. */
+  intro: string[];
+  nps: { question: string; lowLabel: string; highLabel: string };
+  /** Question 2: its title depends on the score. */
+  reason: { titles: { promoter: string; passive: string; detractor: string }; rows: number; maxLength: number };
+  ratings: { title: string; hint: string; items: { key: RatingKey; label: string }[] };
+  lastOrder: { question: string; options: OptionDef[] };
+  paymentFit: { question: string; options: OptionDef[] };
+  missingProduct: { question: string; placeholder: string; maxLength: number };
+  freeComment: { question: string; placeholder: string; rows: number; maxLength: number };
+  mobile: { question: string; error: string; contactOk: string; privacy: string; submit: string };
   thanks: { title: string; text: string; shopButton: string };
-  states: {
-    notOpenTitle: string; notOpen: string;
-    closedTitle: string; closed: string;
-    duplicateTitle: string; duplicate: string;
-    errorTitle: string; error: string;
-    rateLimited: string; notFound: string;
-  };
-  errors: { score: string; mobile: string; comment: string; tooFast: string; network: string };
-  testBanner: string;
+  states: { notOpen: string; closed: string; duplicate: string };
   /** src code → Persian label. Must contain "direct". */
   channels: Record<string, string>;
   /** Optional rep code → display name. */
   reps: Record<string, string>;
+  followup: { questions: FollowupQuestion[] };
+  /** Texts the spec does not give (buttons, errors, page titles); written in the same tone, editable. */
+  ui: {
+    progress: string;
+    next: string;
+    prev: string;
+    submitting: string;
+    mobilePlaceholder: string;
+    reasonFallbackTitle: string;
+    testBanner: string;
+    states: { notOpenTitle: string; closedTitle: string; duplicateTitle: string; errorTitle: string; notFound: string };
+    errors: {
+      nps: string; tooLong: string; lastOrderOk: string; lastOrderDelay: string;
+      tooFast: string; network: string; generic: string; rateLimited: string;
+    };
+    followupStatus: Record<FollowupStatus, string>;
+  };
 }
 
 export type AppEnv = 'production' | 'development' | 'test';
@@ -79,18 +79,29 @@ export class ConfigError extends Error {
 }
 
 const REQUIRED_TEXTS = [
-  'brand.name', 'brand.shopUrl', 'meta.title', 'meta.description', 'intro',
-  'step1.question', 'step1.lowLabel', 'step1.highLabel',
-  'step2.titles.promoter', 'step2.titles.passive', 'step2.titles.detractor', 'step2.titles.fallback',
-  'step2.hint', 'step2.commentLabel', 'step2.commentPlaceholder',
-  'step3.label', 'step3.placeholder', 'step3.contactConsent', 'step3.contactConsentNoJs',
-  'step3.privacy', 'step3.submit', 'step3.submitting',
-  'buttons.next', 'buttons.prev', 'thanks.title', 'thanks.text', 'thanks.shopButton',
-  'states.notOpenTitle', 'states.notOpen', 'states.closedTitle', 'states.closed',
-  'states.duplicateTitle', 'states.duplicate', 'states.errorTitle', 'states.error',
-  'states.rateLimited', 'states.notFound',
-  'errors.score', 'errors.mobile', 'errors.comment', 'errors.tooFast', 'errors.network', 'testBanner',
+  'brand.name', 'brand.shopUrl', 'meta.title', 'meta.description',
+  'nps.question', 'nps.lowLabel', 'nps.highLabel',
+  'reason.titles.promoter', 'reason.titles.passive', 'reason.titles.detractor',
+  'ratings.title', 'ratings.hint', 'lastOrder.question', 'paymentFit.question',
+  'missingProduct.question', 'missingProduct.placeholder', 'freeComment.question', 'freeComment.placeholder',
+  'mobile.question', 'mobile.error', 'mobile.contactOk', 'mobile.privacy', 'mobile.submit',
+  'thanks.title', 'thanks.text', 'thanks.shopButton', 'states.notOpen', 'states.closed', 'states.duplicate',
+  'ui.progress', 'ui.next', 'ui.prev', 'ui.submitting', 'ui.mobilePlaceholder', 'ui.reasonFallbackTitle',
+  'ui.testBanner',
+  'ui.states.notOpenTitle', 'ui.states.closedTitle', 'ui.states.duplicateTitle', 'ui.states.errorTitle', 'ui.states.notFound',
+  'ui.errors.nps', 'ui.errors.tooLong', 'ui.errors.lastOrderOk', 'ui.errors.lastOrderDelay', 'ui.errors.tooFast',
+  'ui.errors.network', 'ui.errors.generic', 'ui.errors.rateLimited',
+  ...FOLLOWUP_STATUSES_ALL.map((st) => `ui.followupStatus.${st}`),
 ];
+
+/** [path, min, max] for the numeric settings. */
+const LIMITS: [string, number, number][] = [
+  ['reason.maxLength', 1, 5000], ['reason.rows', 1, 12],
+  ['missingProduct.maxLength', 1, 1000],
+  ['freeComment.maxLength', 1, 5000], ['freeComment.rows', 1, 12],
+];
+
+const ID = /^[a-z0-9_]{1,32}$/;
 
 function readJson(path: string, errors: string[]): unknown {
   try {
@@ -112,31 +123,92 @@ function isStringMap(v: unknown): v is Record<string, string> {
   return !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string');
 }
 
+/** Option lists whose ids are fixed by the database: labels may change, ids may not. */
+function checkOptions(raw: unknown, path: string, ids: readonly string[], errors: string[], file: string): void {
+  const options = pathValue(raw, path);
+  if (!Array.isArray(options)) {
+    errors.push(`${file}: ${path} باید لیست باشد.`);
+    return;
+  }
+  const seen = options.map((o: { id?: unknown; label?: unknown; exclusive?: unknown; group?: unknown }) => {
+    if (typeof o?.label !== 'string' || !o.label.trim()) errors.push(`${file}: برچسب گزینه‌ی «${String(o?.id)}» در ${path} خالی است.`);
+    if (o?.exclusive !== undefined && typeof o.exclusive !== 'boolean') errors.push(`${file}: exclusive در ${path} باید true یا false باشد.`);
+    if (o?.group !== undefined && (typeof o.group !== 'string' || !ID.test(o.group))) errors.push(`${file}: group در ${path} نامعتبر است.`);
+    return String(o?.id);
+  });
+  const want = [...ids].sort().join(',');
+  if ([...seen].sort().join(',') !== want) {
+    errors.push(`${file}: شناسه‌های ${path} باید دقیقاً ${ids.join('، ')} باشند (برچسب‌ها آزادند، شناسه‌ها به دیتابیس گره خورده‌اند).`);
+  }
+}
+
+function checkFollowupQuestions(raw: unknown, errors: string[], file: string): void {
+  const questions = pathValue(raw, 'followup.questions');
+  if (!Array.isArray(questions)) {
+    errors.push(`${file}: followup.questions باید لیست باشد.`);
+    return;
+  }
+  const ids = new Set<string>();
+  questions.forEach((q: Record<string, unknown> | null, i: number) => {
+    const name = `followup.questions[${i + 1}]`;
+    if (typeof q?.id !== 'string' || !ID.test(q.id)) errors.push(`${file}: شناسه‌ی ${name} نامعتبر است (فقط a-z، 0-9 و _).`);
+    else if (ids.has(q.id)) errors.push(`${file}: شناسه‌ی سؤال تماس «${q.id}» تکراری است.`);
+    else ids.add(q.id);
+    if (typeof q?.label !== 'string' || !q.label.trim()) errors.push(`${file}: متن ${name} خالی است.`);
+    if (q?.type === 'text') {
+      if (q.maxLength !== undefined && !(Number.isInteger(q.maxLength) && (q.maxLength as number) >= 1 && (q.maxLength as number) <= 2000)) {
+        errors.push(`${file}: maxLength در ${name} باید عدد صحیح ۱ تا ۲۰۰۰ باشد.`);
+      }
+    } else if (q?.type === 'choice') {
+      const options = q.options;
+      const optionIds = Array.isArray(options) ? options.map((o: { id?: unknown }) => o?.id) : [];
+      if (!Array.isArray(options) || options.length === 0) errors.push(`${file}: ${name} گزینه ندارد.`);
+      else if (optionIds.some((id) => typeof id !== 'string' || !ID.test(id)) || new Set(optionIds).size !== optionIds.length) {
+        errors.push(`${file}: شناسه‌ی گزینه‌های ${name} نامعتبر یا تکراری است.`);
+      } else if (options.some((o: { label?: unknown }) => typeof o?.label !== 'string' || !o.label.trim())) {
+        errors.push(`${file}: برچسب یکی از گزینه‌های ${name} خالی است.`);
+      }
+    } else if (q?.type === 'scale') {
+      const ok = Number.isInteger(q.min) && Number.isInteger(q.max) && (q.min as number) >= 0 && (q.max as number) <= 10 && (q.min as number) < (q.max as number);
+      if (!ok) errors.push(`${file}: ${name} باید min و max صحیح بین ۰ و ۱۰ داشته باشد (min کمتر از max).`);
+    } else {
+      errors.push(`${file}: نوع ${name} باید text، choice یا scale باشد.`);
+    }
+  });
+}
+
 export function validateSurveyConfig(raw: unknown, errors: string[], file = 'survey.fa.json'): SurveyConfig | null {
   if (!raw || typeof raw !== 'object') {
     errors.push(`${file}: باید یک شیء JSON باشد.`);
     return null;
   }
+  const before = errors.length;
   for (const path of REQUIRED_TEXTS) {
     const v = pathValue(raw, path);
     if (typeof v !== 'string' || v.trim() === '') errors.push(`${file}: متن «${path}» خالی است یا وجود ندارد.`);
   }
-  const max = pathValue(raw, 'step2.commentMaxLength');
-  if (!Number.isInteger(max) || (max as number) < 1 || (max as number) > 5000) {
-    errors.push(`${file}: step2.commentMaxLength باید عدد صحیح ۱ تا ۵۰۰۰ باشد.`);
+  for (const [path, min, max] of LIMITS) {
+    const v = pathValue(raw, path);
+    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) errors.push(`${file}: ${path} باید عدد صحیح ${min} تا ${max} باشد.`);
   }
-  const drivers = (raw as { drivers?: unknown }).drivers;
-  if (!Array.isArray(drivers) || drivers.length === 0) {
-    errors.push(`${file}: drivers باید لیستی غیرخالی باشد.`);
-  } else {
-    const ids = new Set<string>();
-    for (const d of drivers as { id?: unknown; label?: unknown }[]) {
-      if (typeof d?.id !== 'string' || !/^[a-z0-9_]{1,32}$/.test(d.id)) errors.push(`${file}: شناسه‌ی چیپ «${String(d?.id)}» نامعتبر است (فقط a-z، 0-9 و _).`);
-      else if (ids.has(d.id)) errors.push(`${file}: شناسه‌ی چیپ «${d.id}» تکراری است.`);
-      else ids.add(d.id);
-      if (typeof d?.label !== 'string' || !d.label.trim()) errors.push(`${file}: متن چیپ «${String(d?.id)}» خالی است.`);
+  const intro = pathValue(raw, 'intro');
+  if (!Array.isArray(intro) || intro.length < 1 || intro.length > 4 || intro.some((l) => typeof l !== 'string' || !l.trim())) {
+    errors.push(`${file}: intro باید لیستی از ۱ تا ۴ خط متن باشد.`);
+  }
+  const items = pathValue(raw, 'ratings.items');
+  if (!Array.isArray(items)) errors.push(`${file}: ratings.items باید لیست باشد.`);
+  else {
+    if (items.some((it: { label?: unknown }) => typeof it?.label !== 'string' || !it.label.trim())) {
+      errors.push(`${file}: متن یکی از ردیف‌های ratings.items خالی است.`);
+    }
+    const keys = items.map((it: { key?: unknown }) => String(it?.key)).sort().join(',');
+    if (keys !== [...RATING_KEYS].sort().join(',')) {
+      errors.push(`${file}: کلیدهای ratings.items باید دقیقاً ${RATING_KEYS.join('، ')} باشند (هر کدام یک بار).`);
     }
   }
+  checkOptions(raw, 'lastOrder.options', LAST_ORDER_IDS, errors, file);
+  checkOptions(raw, 'paymentFit.options', PAYMENT_FIT_IDS, errors, file);
+  checkFollowupQuestions(raw, errors, file);
   const channels = (raw as { channels?: unknown }).channels;
   if (!isStringMap(channels) || !('direct' in channels)) {
     errors.push(`${file}: channels باید شامل کانال direct باشد.`);
@@ -147,7 +219,7 @@ export function validateSurveyConfig(raw: unknown, errors: string[], file = 'sur
   }
   const reps = (raw as { reps?: unknown }).reps;
   if (reps !== undefined && !isStringMap(reps)) errors.push(`${file}: reps باید نگاشت «کد ← نام» باشد.`);
-  return errors.length ? null : ({ reps: {}, ...(raw as object) } as SurveyConfig);
+  return errors.length > before ? null : ({ reps: {}, ...(raw as object) } as SurveyConfig);
 }
 
 export function validateThemes(raw: unknown, errors: string[], file = 'themes.json'): ThemeDef[] {
