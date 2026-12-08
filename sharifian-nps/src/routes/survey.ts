@@ -172,7 +172,8 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/already', async (_req, reply) =>
     message(reply, 200, { title: ui.states.duplicateTitle, text: survey.states.duplicate, emoji: '🙏', shop: true }));
 
-  app.get('/healthz', async (_req, reply) => {
+  // Polled every 30 s by Docker's HEALTHCHECK and by the host: log only problems, not each poll (D152).
+  app.get('/healthz', { logLevel: 'warn' }, async (_req, reply) => {
     healthCheck.get();
     return reply.header('cache-control', 'no-store').send({ ok: true });
   });
