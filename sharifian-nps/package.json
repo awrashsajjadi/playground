@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "node scripts/build-client.ts",
-    "dev": "node scripts/build-client.ts && node --watch src/server.ts",
+    "dev": "node scripts/build-client.ts && node --watch-path=src --watch-path=config src/server.ts",
     "start": "node src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
