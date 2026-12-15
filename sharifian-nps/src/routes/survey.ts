@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { surveyState } from '../config.ts';
 import { RATING_KEYS } from '../core/answers.ts';
 import { faFullDateTime } from '../core/date.ts';
+import { isPublicIp } from '../core/ip.ts';
 import { isValidScore } from '../core/nps.ts';
 import type { AppContext } from '../context.ts';
 import type { EventType } from '../db/repo.ts';
@@ -24,6 +25,9 @@ interface FormRender {
 
 /** Events the browser may send; `submitted` is written by the server itself. */
 const CLIENT_EVENTS: readonly EventType[] = ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done'];
+
+/** Logged once per process when the app cannot see visitors' IPs (D162). */
+let unknownIpWarned = false;
 
 export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config } = ctx;
@@ -91,6 +95,10 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/api/submit', { bodyLimit: 32 * 1024 }, async (req, reply) => {
     const json = String(req.headers['content-type'] ?? '').startsWith('application/json');
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if (!isPublicIp(req.ip) && !unknownIpWarned) {
+      unknownIpWarned = true;
+      req.log.warn({ ip: req.ip ?? null }, 'client IP not visible (check TRUST_PROXY): the per-IP submit limit is off (D162)');
+    }
     const outcome = submitResponse(ctx, {
       body,
       mode: json ? 'json' : 'form',

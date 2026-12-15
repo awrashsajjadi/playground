@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node scripts/build-client.ts",
+    "build:cpanel": "node scripts/build-cpanel.ts",
     "dev": "node scripts/build-client.ts && node --watch-path=src --watch-path=config src/server.ts",
     "start": "node src/server.ts",
     "typecheck": "tsc --noEmit",

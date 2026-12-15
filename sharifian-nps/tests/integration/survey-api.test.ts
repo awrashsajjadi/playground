@@ -277,6 +277,14 @@ describe('POST /api/submit (JSON)', () => {
     expect((await submitJson(t.app, await minimal({ mobile: '09120000097' }), ip)).statusCode).toBe(201);
   });
 
+  it('no visible client IP (shared hosting: socket, loopback or private): the per-IP limit is off, not shared by all', async () => {
+    for (let i = 0; i < 12; i++) {
+      const res = await submitJson(t.app, await minimal({ mobile: `0912200${String(i).padStart(4, '0')}` }), '127.0.0.1');
+      expect(res.statusCode).toBe(201);
+    }
+    expect(t.db.prepare('SELECT COUNT(*) n FROM responses').get()).toEqual({ n: 12 });
+  });
+
   it('only the score and the mobile are required', async () => {
     const res = await submitJson(t.app, { tk: await token() });
     expect(res.statusCode).toBe(400);

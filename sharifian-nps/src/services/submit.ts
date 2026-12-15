@@ -5,6 +5,7 @@ import {
   type ParseMode, type RatingKey, type Ratings,
 } from '../core/answers.ts';
 import { ipHash } from '../core/crypto.ts';
+import { isPublicIp } from '../core/ip.ts';
 import { faDigits } from '../core/fa.ts';
 import { normalizeMobile } from '../core/mobile.ts';
 import { categorize, isValidScore, type Category } from '../core/nps.ts';
@@ -67,7 +68,8 @@ export interface SubmitInput {
   body: Record<string, unknown>;
   /** json = fetch from our JS; form = classic POST without JS (all values are strings). */
   mode: ParseMode;
-  ip: string;
+  /** The address the app sees; only a public one is used for the per-IP limit (D162). */
+  ip: string | undefined;
   userAgent: string | undefined;
 }
 
@@ -236,9 +238,11 @@ export function submitResponse(ctx: AppContext, input: SubmitInput): SubmitOutco
     if (state !== 'open') return { kind: state };
   }
 
-  const ipKey = ipHash(config.sessionSecret, input.ip);
-  const limit = ctx.submitLimiter.hit(ipKey, nowMs);
-  if (!limit.ok) return { kind: 'rate_limited', retryAfterSec: limit.retryAfterSec };
+  const ipKey = input.ip ? ipHash(config.sessionSecret, input.ip) : null;
+  if (ipKey && isPublicIp(input.ip)) {
+    const limit = ctx.submitLimiter.hit(ipKey, nowMs);
+    if (!limit.ok) return { kind: 'rate_limited', retryAfterSec: limit.retryAfterSec };
+  }
 
   if (asString(input.body.website).trim() !== '') return { kind: 'rejected' };
   if (!token) return { kind: 'bad_token' };

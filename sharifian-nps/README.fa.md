@@ -9,7 +9,7 @@
 
 همه‌چیز روی همین سرور است: فونت، نمودار و اسکریپت‌ها self-hosted هستند و صفحه‌ها به هیچ سرویس خارجی (گوگل، CDN، reCAPTCHA) درخواست نمی‌دهند. دیتابیس یک فایل SQLite است.
 
-> **مسئول فنی:** برای استقرار روی سرور، راهنمای کوتاه [`DEPLOY.fa.md`](DEPLOY.fa.md) کافی است.
+> **مسئول فنی:** برای استقرار روی سرور، راهنمای کوتاه [`DEPLOY.fa.md`](DEPLOY.fa.md) کافی است. روی هاست اشتراکی cPanel (بخش «Setup Node.js App») از [`DEPLOY-CPANEL.fa.md`](DEPLOY-CPANEL.fa.md) و بسته‌ی `npm run build:cpanel` استفاده کنید.
 
 - [۱. اجرای محلی در ۳ دستور](#local)
 - [۲. استقرار روی لیارا](#liara)
@@ -358,7 +358,8 @@ docker compose up -d --build
 | `PUBLIC_BASE_URL` | بله | فقط دامنه، مثل `https://nazar.sharifianshop.com` (برای لینک‌ها و پیام بله) |
 | `DETRACTOR_WEBHOOK_URL` | نه | ربات بله برای هشدار فوری: امتیاز ۶ یا کمتر، یا سفارش «ناقص یا آسیب‌دیده» (D113). پیام شماره‌ی موبایل ندارد |
 | `RATE_LIMIT_PER_HOUR` | نه | پیش‌فرض ۱۰ تلاش ثبت در ساعت برای هر IP؛ `0` یعنی خاموش. برای روزهای ارسال پیامک ۳۰ بگذارید (D158) |
-| `TRUST_PROXY` | نه | پیش‌فرض `true` (لیارا). پشت Caddy مقدار `1` است (در `docker-compose.yml` تنظیم شده) |
+| `TRUST_PROXY` | نه | پیش‌فرض `true` (لیارا). پشت Caddy مقدار `1` است (در `docker-compose.yml` تنظیم شده)، و در بسته‌ی cPanel هم `1`. اگر برنامه IP عمومی بازدیدکننده را نبیند، سقف ثبت برای هر IP خاموش می‌شود، نه برای کل سایت (D162) |
+| `SQLITE_DRIVER` | نه | `auto` (پیش‌فرض): better-sqlite3، و اگر فایل آن روی سرور بالا نیامد (glibc قدیمی)، SQLite داخلی Node 22.13+. `node` یا `better-sqlite3` یکی را اجباری می‌کند (D163) |
 | `DATABASE_PATH` | نه | پیش‌فرض `/data/nps.db` در ایمیج |
 | `BACKUP_DIR` | نه | پیش‌فرض پوشه‌ی `backups` کنار دیتابیس |
 | `CONFIG_DIR` | نه | پوشه‌ی دیگری برای `survey.fa.json` و `themes.json` |

@@ -1,11 +1,11 @@
 // Automatic daily snapshot inside the app (D33): once per Tehran day a consistent copy of the database is
 // written to BACKUP_DIR as daily-YYYY-MM-DD.db, and only the newest 7 are kept. Needs no cron, so it also
 // works on Liara. scripts/backup.sh (manual-*.db) and the panel's download button are the other two layers.
-import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tehranDayKey } from '../core/date.ts';
 import type { DB } from '../db/db.ts';
+import { openSqlite } from '../db/sqlite.ts';
 
 export const KEEP_DAILY = 7;
 const DAILY = /^daily-\d{4}-\d{2}-\d{2}\.db$/;
@@ -19,7 +19,7 @@ export function dailyBackupName(now: Date): string {
  * Switching the copy to a plain rollback journal makes every backup one self-contained file.
  */
 export function makeSingleFile(path: string): void {
-  const copy = new Database(path);
+  const copy = openSqlite(path);
   try {
     copy.pragma('journal_mode = DELETE');
   } finally {

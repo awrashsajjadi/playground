@@ -13,3 +13,4 @@ playwright-report
 *.db-*
 .git
 .DS_Store
+dist
