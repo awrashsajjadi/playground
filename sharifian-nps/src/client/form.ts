@@ -12,7 +12,9 @@ interface ClientConfig {
   errors: { nps: string; mobile: string; network: string };
   submit: string;
   submitting: string;
-  limits: { reason: number; free_comment: number };
+  limits: { reason: number; free_comment: number; lapsed_reason: number };
+  /** «آخرین خرید» answers that open the «why» box (D167). */
+  lapsedIds: string[];
   lastOrder: { id: string; exclusive: boolean; group: string | null }[];
   ratingKeys: string[];
   test: boolean;
@@ -25,6 +27,8 @@ interface Draft {
   ratings: Record<string, string | null>;
   lastOrder: string[];
   heardFrom: string | null;
+  lastPurchase: string | null;
+  lapsedReason: string;
   missingProduct: string;
   freeComment: string;
   contactOk: boolean;
@@ -87,6 +91,8 @@ function init(): void {
   const rep = field('rep')?.value ?? '';
   const title2 = $<HTMLElement>('#q2');
   const reasonBlock = $<HTMLElement>('#reason-block');
+  const lapsedBlock = $<HTMLElement>('#lapsed-block');
+  const lapsed = $<HTMLTextAreaElement>('#lapsed_reason');
   const reason = $<HTMLTextAreaElement>('#reason');
   const missing = $<HTMLInputElement>('#missing_product');
   const free = $<HTMLTextAreaElement>('#free_comment');
@@ -139,6 +145,8 @@ function init(): void {
       ratings,
       lastOrder: lastOrder(),
       heardFrom: radioValue('heard_from'),
+      lastPurchase: radioValue('last_purchase'),
+      lapsedReason: lapsed?.value ?? '',
       missingProduct: missing?.value ?? '',
       freeComment: free?.value ?? '',
       contactOk: !!consent?.checked,
@@ -162,6 +170,13 @@ function init(): void {
         s === null ? cfg.fallbackTitle : s >= 9 ? cfg.titles.promoter : s >= 7 ? cfg.titles.passive : cfg.titles.detractor;
     }
     if (reasonBlock && s !== null) reasonBlock.classList.add('is-open');
+  };
+
+  // «چرا این مدت طولانی از ما خرید نکردی؟!» opens under «آخرین خرید» for six months or more (D167). Its text is
+  // kept if the answer changes back; the server ignores it then.
+  const updateLapsed = () => {
+    const open = cfg.lapsedIds.indexOf(radioValue('last_purchase') ?? '') !== -1;
+    if (lapsedBlock) lapsedBlock.classList.toggle('is-open', open);
   };
 
   const counter = (input: HTMLTextAreaElement | null, max: number) => {
@@ -213,6 +228,8 @@ function init(): void {
     }
     for (const id of draft.lastOrder || []) setChecked('last_order', id);
     if (draft.heardFrom) setChecked('heard_from', draft.heardFrom);
+    if (draft.lastPurchase) setChecked('last_purchase', draft.lastPurchase);
+    if (lapsed && draft.lapsedReason) lapsed.value = draft.lapsedReason;
     if (missing && draft.missingProduct) missing.value = draft.missingProduct;
     if (free && draft.freeComment) free.value = draft.freeComment;
     if (consent) consent.checked = !!draft.contactOk;
@@ -221,7 +238,9 @@ function init(): void {
     go(serverPage, false);
   }
   updateReason();
+  updateLapsed();
   counter(reason, cfg.limits.reason);
+  counter(lapsed, cfg.limits.lapsed_reason);
   counter(free, cfg.limits.free_comment);
   track('view');
 
@@ -253,6 +272,7 @@ function init(): void {
 
   form.addEventListener('change', (event) => {
     const target = event.target as HTMLInputElement;
+    if (target.name === 'last_purchase') updateLapsed();
     if (target.name === 'nps') {
       hide(errorOf('nps'));
       updateReason();
@@ -277,6 +297,7 @@ function init(): void {
     if ((event.key === 'Delete' || event.key === 'Backspace') && target.type === 'radio' && target.hasAttribute('data-clearable')) {
       event.preventDefault();
       target.checked = false;
+      updateLapsed();
       save();
     }
   });
@@ -285,6 +306,7 @@ function init(): void {
   form.addEventListener('input', (event) => {
     const target = event.target as HTMLElement;
     if (target === reason) counter(reason, cfg.limits.reason);
+    if (target === lapsed) counter(lapsed, cfg.limits.lapsed_reason);
     if (target === free) counter(free, cfg.limits.free_comment);
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(save, 300);
@@ -338,6 +360,8 @@ function init(): void {
       reason: reason?.value ?? '',
       last_order: lastOrder(),
       heard_from: radioValue('heard_from'),
+      last_purchase: radioValue('last_purchase'),
+      lapsed_reason: lapsed?.value ?? '',
       missing_product: missing?.value ?? '',
       free_comment: free?.value ?? '',
       mobile: normalized,
@@ -397,7 +421,7 @@ function init(): void {
               for (const name of Object.keys(messages)) {
                 show(errorOf(name), messages[name] ?? '');
                 first = Math.min(first, FIELD_PAGE[name] ?? PAGES);
-                const input = name === 'mobile' ? mobile : name === 'reason' ? reason : name === 'free_comment' ? free : name === 'missing_product' ? missing : null;
+                const input = name === 'mobile' ? mobile : name === 'reason' ? reason : name === 'free_comment' ? free : name === 'missing_product' ? missing : name === 'lapsed_reason' ? lapsed : null;
                 input?.setAttribute('aria-invalid', 'true');
               }
               if (first < current) go(first);

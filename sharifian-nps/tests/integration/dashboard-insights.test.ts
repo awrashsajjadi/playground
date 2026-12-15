@@ -162,6 +162,29 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
   });
 });
 
+describe('«آخرین خرید» (D167)', () => {
+  it('distribution, NPS per group, the lapsed share and their reasons; also on the wall, the queue and the report', async () => {
+    await respond({ nps: 10, last_purchase: 'under_1m' });
+    await respond({ nps: 9, last_purchase: 'm1_6' });
+    await respond({ nps: 3, last_purchase: 'over_1y', lapsed_reason: 'از یه تأمین‌کننده‌ی محلی خرید می‌کنیم.', contact_ok: true });
+    await respond({ nps: 6, last_purchase: 'm6_12' });
+    await respond({ nps: 8 }); // skipped
+    const html = await get('/admin/dashboard');
+    const lp = flat(section(html, 'last-purchase'));
+    expect(lp).toContain(`— ${faNumber(4)} جواب`);
+    expect(lp).toContain(`<strong>${faPercent(0.5)}</strong> (${faNumber(2)} نفر) شش ماه یا بیشتر است که از ما خرید نکرده‌اند؛ NPS آن‌ها <bdi dir="ltr">−۱۰۰</bdi>`);
+    expect(lp).toContain(`<span class="hb-label">بیش از ۱ سال پیش</span>`);
+    expect(lp).toContain('از یه تأمین‌کننده‌ی محلی خرید می‌کنیم.');
+    expect(lp).toContain(`— ${faNumber(1)} جواب</small></h3>`);
+    // The comment wall and the follow-up queue show it too.
+    expect(flat(section(html, 'comments'))).toContain('چرا مدتی خرید نکرده (بیش از ۱ سال پیش):</small> از یه تأمین‌کننده‌ی محلی خرید می‌کنیم.');
+    expect(flat(section(html, 'followups'))).toContain('آخرین خرید: بیش از ۱ سال پیش');
+    const report = flat(await get('/admin/report'));
+    expect(report).toContain('آخرین خرید <small class="muted">— ۴ جواب</small>');
+    expect(report).toContain('«از یه تأمین‌کننده‌ی محلی خرید می‌کنیم.»');
+  });
+});
+
 describe('shipping and source (spec §6.8, D157)', () => {
   it('question 8: distribution over who answered and the NPS of each group (D110)', async () => {
     await respond({ nps: 10, last_order: ['on_time_ok'] });

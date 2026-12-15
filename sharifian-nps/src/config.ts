@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HEARD_FROM_IDS, LAST_ORDER_IDS, RATING_KEYS, type OptionDef, type RatingKey } from './core/answers.ts';
+import { HEARD_FROM_IDS, LAST_ORDER_IDS, LAST_PURCHASE_IDS, RATING_KEYS, type OptionDef, type RatingKey } from './core/answers.ts';
 import { tehranDayKey } from './core/date.ts';
 import type { FollowupQuestion } from './core/followup.ts';
 import type { ThemeDef } from './core/themes.ts';
@@ -25,6 +25,8 @@ export interface SurveyConfig {
   ratings: { title: string; hint: string; items: { key: RatingKey; label: string; short?: string }[] };
   lastOrder: { question: string; options: OptionDef[] };
   heardFrom: { question: string; options: OptionDef[] };
+  /** Page 2, above the ratings; `lapsed` opens for the long-ago options (D167). */
+  lastPurchase: { question: string; options: OptionDef[]; lapsed: { question: string; rows: number; maxLength: number } };
   missingProduct: { question: string; placeholder: string; maxLength: number };
   freeComment: { question: string; placeholder: string; rows: number; maxLength: number };
   mobile: { question: string; error: string; contactOk: string; privacy: string; submit: string };
@@ -88,7 +90,7 @@ const REQUIRED_TEXTS = [
   'brand.name', 'brand.shopUrl', 'meta.title', 'meta.description',
   'nps.question', 'nps.lowLabel', 'nps.highLabel',
   'reason.titles.promoter', 'reason.titles.passive', 'reason.titles.detractor',
-  'ratings.title', 'ratings.hint', 'lastOrder.question', 'heardFrom.question',
+  'ratings.title', 'ratings.hint', 'lastOrder.question', 'heardFrom.question', 'lastPurchase.question', 'lastPurchase.lapsed.question',
   'missingProduct.question', 'missingProduct.placeholder', 'freeComment.question', 'freeComment.placeholder',
   'mobile.question', 'mobile.error', 'mobile.contactOk', 'mobile.privacy', 'mobile.submit',
   'thanks.title', 'thanks.text', 'thanks.shopButton', 'states.notOpen', 'states.closed', 'states.duplicate',
@@ -105,6 +107,7 @@ const LIMITS: [string, number, number][] = [
   ['reason.maxLength', 1, 5000], ['reason.rows', 1, 12],
   ['missingProduct.maxLength', 1, 1000],
   ['freeComment.maxLength', 1, 5000], ['freeComment.rows', 1, 12],
+  ['lastPurchase.lapsed.maxLength', 1, 5000], ['lastPurchase.lapsed.rows', 1, 12],
 ];
 
 const ID = /^[a-z0-9_]{1,32}$/;
@@ -217,6 +220,7 @@ export function validateSurveyConfig(raw: unknown, errors: string[], file = 'sur
   }
   checkOptions(raw, 'lastOrder.options', LAST_ORDER_IDS, errors, file);
   checkOptions(raw, 'heardFrom.options', HEARD_FROM_IDS, errors, file);
+  checkOptions(raw, 'lastPurchase.options', LAST_PURCHASE_IDS, errors, file);
   checkFollowupQuestions(raw, errors, file);
   const channels = (raw as { channels?: unknown }).channels;
   if (!isStringMap(channels) || !('direct' in channels)) {

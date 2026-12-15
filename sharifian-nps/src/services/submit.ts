@@ -1,7 +1,7 @@
 // Survey submission: token → window → rate limit → honeypot → token/timing → validation → duplicate → save → alert.
 import { surveyState, type SurveyConfig } from '../config.ts';
 import {
-  charLength, cleanLine, cleanText, DAMAGED_ID, parseRating, RATING_KEYS, validateLastOrder,
+  charLength, cleanLine, cleanText, DAMAGED_ID, LAPSED_IDS, parseRating, RATING_KEYS, validateLastOrder,
   type ParseMode, type RatingKey, type Ratings,
 } from '../core/answers.ts';
 import { ipHash } from '../core/crypto.ts';
@@ -17,13 +17,14 @@ import { readFormToken } from './tokens.ts';
 export const MIN_FILL_MS = 5000;
 
 export type FieldName =
-  | 'nps' | 'reason' | 'ratings' | 'last_order' | 'heard_from' | 'missing_product' | 'free_comment' | 'mobile';
+  | 'nps' | 'reason' | 'ratings' | 'last_purchase' | 'lapsed_reason' | 'last_order' | 'heard_from' | 'missing_product'
+  | 'free_comment' | 'mobile';
 export type FieldError = 'required' | 'invalid' | 'too_long' | 'conflict_exclusive' | 'conflict_group';
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
 /** The page (2–5; page 1 is the welcome) each field lives on, so the form can jump to the first problem. */
 export const FIELD_PAGE: Record<FieldName, number> = {
-  ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
+  last_purchase: 2, lapsed_reason: 2, ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
 };
 
 /** Raw values echoed back into the no-JS form after an error. */
@@ -33,6 +34,8 @@ export interface FormValues {
   ratings: Record<RatingKey, string>;
   lastOrder: string[];
   heardFrom: string;
+  lastPurchase: string;
+  lapsedReason: string;
   missingProduct: string;
   freeComment: string;
   mobile: string;
@@ -45,6 +48,9 @@ export interface ValidSubmission {
   ratings: Ratings;
   lastOrder: string[];
   heardFrom: string | null;
+  lastPurchase: string | null;
+  /** Kept only with a «six months or more» answer (D167). */
+  lapsedReason: string | null;
   missingProduct: string | null;
   freeComment: string | null;
   mobile: string;
@@ -105,6 +111,8 @@ function formValues(body: Record<string, unknown>): FormValues {
     ratings: Object.fromEntries(RATING_KEYS.map((k) => [k, str(body[k])])) as Record<RatingKey, string>,
     lastOrder: asList(body.last_order).slice(0, 10),
     heardFrom: asString(body.heard_from),
+    lastPurchase: asString(body.last_purchase),
+    lapsedReason: asString(body.lapsed_reason).slice(0, 5000),
     missingProduct: asString(body.missing_product).slice(0, 1000),
     freeComment: asString(body.free_comment).slice(0, 5000),
     mobile: asString(body.mobile).slice(0, 40),
@@ -122,7 +130,8 @@ export function fieldMessage(survey: SurveyConfig, field: FieldName, code: Field
   if (code === 'too_long') {
     const max = field === 'reason' ? survey.reason.maxLength
       : field === 'free_comment' ? survey.freeComment.maxLength
-        : survey.missingProduct.maxLength;
+        : field === 'lapsed_reason' ? survey.lastPurchase.lapsed.maxLength
+          : survey.missingProduct.maxLength;
     return ui.tooLong.replace('{max}', faDigits(max));
   }
   return ui.generic;
@@ -155,7 +164,7 @@ export function validateFields(
   }
   if (nps === null) errors.nps = isBlank(body.nps) ? 'required' : 'invalid';
 
-  const text = (field: 'reason' | 'missing_product' | 'free_comment', max: number, singleLine = false): string | null => {
+  const text = (field: 'reason' | 'lapsed_reason' | 'missing_product' | 'free_comment', max: number, singleLine = false): string | null => {
     const raw = body[field];
     if (raw === undefined || raw === null) return null;
     if (typeof raw !== 'string') {
@@ -194,6 +203,17 @@ export function validateFields(
     }
   }
 
+  // «آخرین باری که از ما خرید کردین کی بوده؟» and, for six months or more, why (D167). A reason sent with a
+  // recent answer (typed, then the answer changed) is dropped, not rejected.
+  let lastPurchase: string | null = null;
+  const rawPurchase = body.last_purchase;
+  if (!isBlank(rawPurchase)) {
+    if (typeof rawPurchase === 'string' && survey.lastPurchase.options.some((o) => o.id === rawPurchase)) lastPurchase = rawPurchase;
+    else errors.last_purchase = 'invalid';
+  }
+  const lapsedText = text('lapsed_reason', survey.lastPurchase.lapsed.maxLength);
+  const lapsedReason = lastPurchase && LAPSED_IDS.includes(lastPurchase) ? lapsedText : null;
+
   // «از کجا با ما آشنا شدید؟» (D157).
   let heardFrom: string | null = null;
   const rawHeard = body.heard_from;
@@ -215,6 +235,8 @@ export function validateFields(
       ratings,
       lastOrder,
       heardFrom,
+      lastPurchase,
+      lapsedReason,
       missingProduct,
       freeComment,
       mobile,
@@ -273,6 +295,8 @@ export function submitResponse(ctx: AppContext, input: SubmitInput): SubmitOutco
       ...v.ratings,
       last_order: v.lastOrder.length ? JSON.stringify(v.lastOrder) : null,
       heard_from: v.heardFrom,
+      last_purchase: v.lastPurchase,
+      lapsed_reason: v.lapsedReason,
       missing_product: v.missingProduct,
       free_comment: v.freeComment,
       contact_ok: v.contactOk ? 1 : 0,
@@ -283,7 +307,7 @@ export function submitResponse(ctx: AppContext, input: SubmitInput): SubmitOutco
       user_agent: input.userAgent?.slice(0, 300) ?? null,
       created_at: createdAt,
       followup_status: callBack ? 'todo' : 'none',
-      theme_tags: JSON.stringify(tagThemes(responseText(v.reason, v.freeComment), ctx.themes)),
+      theme_tags: JSON.stringify(tagThemes(responseText(v.reason, v.freeComment, v.lapsedReason), ctx.themes)),
       kind,
     });
     if (kind === 'live') repo.insertEvent(token.sid, 'submitted', v.src, createdAt);

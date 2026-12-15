@@ -107,3 +107,7 @@ tr.low .dbar-fill { opacity: .45; }
   .sheet { margin: 0; box-shadow: none; width: auto; min-height: auto; }
 }
 ol { list-style-type: persian; }
+/* «آخرین خرید» (D167) */
+.r-note { margin: 6px 0 0; font-size: 12px; }
+.r-lapsed { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; line-height: 1.7; }
+.r-lapsed li + li { margin-top: 4px; }

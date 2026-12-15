@@ -1,7 +1,7 @@
 // Public routes: the 5-page form (welcome + 4 question pages), submission API, funnel events and result pages.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { surveyState } from '../config.ts';
-import { RATING_KEYS } from '../core/answers.ts';
+import { LAPSED_IDS, RATING_KEYS } from '../core/answers.ts';
 import { faFullDateTime } from '../core/date.ts';
 import { isPublicIp } from '../core/ip.ts';
 import { isValidScore } from '../core/nps.ts';
@@ -57,7 +57,8 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
     errors: { nps: ui.errors.nps, mobile: survey.mobile.error, network: ui.errors.network },
     submit: survey.mobile.submit,
     submitting: ui.submitting,
-    limits: { reason: survey.reason.maxLength, free_comment: survey.freeComment.maxLength },
+    limits: { reason: survey.reason.maxLength, free_comment: survey.freeComment.maxLength, lapsed_reason: survey.lastPurchase.lapsed.maxLength },
+    lapsedIds: LAPSED_IDS,
     lastOrder: survey.lastOrder.options.map((o) => ({ id: o.id, exclusive: o.exclusive === true, group: o.group ?? null })),
     ratingKeys: RATING_KEYS,
   };

@@ -20,6 +20,8 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
   const themeLabels = new Map(config.themes.map((t) => [t.id, t.label]));
   const lastOrderLabels = new Map(survey.lastOrder.options.map((o) => [o.id, o.label]));
   const heardLabels = new Map(survey.heardFrom.options.map((o) => [o.id, o.label]));
+  const purchaseLabels = new Map(survey.lastPurchase.options.map((o) => [o.id, o.label]));
+  const purchase = (id: string | null) => (id ? (purchaseLabels.get(id) ?? id) : null);
   const ratings = ratingColumns(ctx);
   const channel = (src: string) => survey.channels[src] ?? src;
   const labels = (json: string | null, map: Map<string, string>) => parseList(json).map((id) => map.get(id) ?? id).join('، ');
@@ -40,6 +42,7 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/admin/export/responses.csv', { preHandler: guard }, async (_req, reply) => {
     const header = [
       'شناسه', 'تاریخ و ساعت (شمسی، تهران)', 'زمان UTC', 'موبایل', 'امتیاز NPS', 'دسته', 'دلیل امتیاز',
+      'آخرین خرید', 'چرا مدتی خرید نکرده',
       ...ratings.map((c) => `نمره: ${c.label}`),
       'سفارش آخر', 'آشنایی از', 'محصول درخواستی', 'حرف آخر', 'موضوع‌های متن',
       'اجازه‌ی تماس', 'کانال', 'کد کارشناس لینک', 'نام', 'شرکت', 'شهر', 'استان', 'نوع مشتری', 'سطح', 'کارشناس فروش',
@@ -47,6 +50,7 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
     ];
     const rows = repo.responsesForExport().map((r): CsvValue[] => [
       r.id, shamsiDateTimeAscii(r.created_at), r.created_at, r.mobile, r.nps, CATEGORY_LABELS[r.category], r.reason,
+      purchase(r.last_purchase), r.lapsed_reason,
       ...ratings.map((c) => r[c.key]),
       labels(r.last_order, lastOrderLabels), r.heard_from ? (heardLabels.get(r.heard_from) ?? r.heard_from) : null,
       r.missing_product, r.free_comment, labels(r.theme_tags, themeLabels),
@@ -70,12 +74,13 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
     const now = ctx.now().getTime();
     const header = [
       'تاریخ و ساعت پاسخ', 'نام', 'شرکت', 'موبایل', 'امتیاز', 'دسته', 'دلیل امتیاز', 'حرف آخر', 'سفارش آخر',
+      'آخرین خرید', 'چرا مدتی خرید نکرده',
       'اجازه‌ی تماس', 'سطح', 'کارشناس فروش', 'وضعیت پیگیری', 'یادداشت', 'پیگیری‌کننده', 'زمان پیگیری',
       'بیش از ۴۸ ساعت بدون پیگیری',
     ];
     const rows = repo.followups().map((r): CsvValue[] => [
       shamsiDateTimeAscii(r.created_at), r.name, r.company, r.mobile, r.nps, CATEGORY_LABELS[r.category], r.reason,
-      r.free_comment, labels(r.last_order, lastOrderLabels), yesNo(r.contact_ok), r.value_tier, r.sales_rep ?? r.rep,
+      r.free_comment, labels(r.last_order, lastOrderLabels), purchase(r.last_purchase), r.lapsed_reason, yesNo(r.contact_ok), r.value_tier, r.sales_rep ?? r.rep,
       status(r), r.followup_note, r.followup_by, when(r.followup_at),
       r.followup_status === 'todo' && now - Date.parse(r.created_at) > OVERDUE_MS ? 'بله' : 'خیر',
     ]);

@@ -17,7 +17,7 @@
 </form>
 <p class="refresh muted small"><span>آخرین به‌روزرسانی: <%= d.generatedAt %></span> · <label class="check"><input type="checkbox" id="auto-refresh" checked> به‌روزرسانی خودکار هر ۶۰ ثانیه</label></p>
 
-<nav class="jump" aria-label="بخش‌های داشبورد"><a href="#campaign">NPS و کمپین</a><a href="#why">چرا؟</a><a href="#voice">صدای مشتری</a><a href="#followups">صف پیگیری</a><a href="#calls">خلاصه‌ی تماس‌ها</a></nav>
+<nav class="jump" aria-label="بخش‌های داشبورد"><a href="#campaign">NPS و کمپین</a><a href="#why">چرا؟</a><a href="#last-purchase">آخرین خرید</a><a href="#voice">صدای مشتری</a><a href="#followups">صف پیگیری</a><a href="#calls">خلاصه‌ی تماس‌ها</a></nav>
 
 <% const pct = (v) => (v === null ? '—' : h.faPercent(v / 100)); const c = d.csat, sp = d.shippingProblems; %>
 <section class="kpi-row" aria-label="شاخص‌های اصلی">
@@ -123,6 +123,29 @@
 </div>
 </div>
 
+<% const lp = d.lastPurchase; %>
+<section class="card" id="last-purchase">
+<h2>آخرین خرید <small class="muted">— <%= h.faNumber(lp.answered) %> جواب</small></h2>
+<% if (lp.answered) { %><p class="chart-note"><strong><%= h.faPercent(lp.lapsedShare) %></strong> (<%= h.faNumber(lp.lapsed) %> نفر) شش ماه یا بیشتر است که از ما خرید نکرده‌اند<% if (lp.lapsedNps !== null) { %>؛ NPS آن‌ها <bdi dir="ltr"><%= h.faSigned(lp.lapsedNps) %></bdi><% } %>.</p>
+<div class="grid-2 cols">
+<div class="col">
+<%~ include('./_hbars', { items: lp.distribution, h }) %>
+<h3>NPS هر گروه</h3>
+<%~ include('./_nps-table', { rows: lp.groups, title: 'آخرین خرید', h }) %>
+</div>
+<div class="col">
+<h3>چرا این مدت از ما خرید نکرده‌اند <small class="muted">— <%= h.faNumber(lp.reasons.length) %> جواب</small></h3>
+<% if (lp.reasons.length) { %><ul class="lapsed-list" tabindex="0" aria-label="دلیل‌های خرید نکردن">
+<% for (const r of lp.reasons) { %><li class="quote quote-<%= r.category %>">
+<div class="quote-head"><span class="score-badge"><%= h.fa(r.nps) %></span><span class="who"><%= r.name ? r.name + (r.company ? ' — ' + r.company : '') : 'مشتری مچ‌نشده' %></span><% if (r.tier) { %><span class="muted">سطح <%= r.tier %></span><% } %><span class="muted"><%= r.lastPurchaseLabel %></span><time class="muted" datetime="<%= r.createdAt %>"><%= r.when %></time></div>
+<p class="quote-text"><%= r.lapsedReason %></p>
+</li>
+<% } %></ul><% } else { %><p class="empty">هنوز کسی دلیلی ننوشته است.</p><% } %>
+</div>
+</div>
+<% } else { %><p class="empty">هنوز جوابی نیست.</p><% } %>
+</section>
+
 <section class="card" id="segments">
 <h2>NPS به تفکیک سگمنت</h2>
 <div class="grid-2 segments">
@@ -172,6 +195,7 @@
 </div>
 <% if (c.reason) { %><p class="quote-text"><small class="quote-q">دلیل امتیاز:</small> <%= c.reason %></p><% } %>
 <% if (c.freeComment) { %><p class="quote-text"><small class="quote-q">حرف آخر:</small> <%= c.freeComment %></p><% } %>
+<% if (c.lapsedReason) { %><p class="quote-text"><small class="quote-q">چرا مدتی خرید نکرده (<%= c.lastPurchaseLabel %>):</small> <%= c.lapsedReason %></p><% } %>
 <% if (c.themeLabels.length) { %><div class="tags"><% for (const t of c.themeLabels) { %><span class="tag tag-theme"># <%= t %></span><% } %></div><% } %>
 </li>
 <% } %></ul>
@@ -190,7 +214,7 @@
 <td><%= r.name || 'مچ‌نشده' %><% if (r.company || r.city) { %><br><small class="muted"><%= [r.company, r.city].filter(Boolean).join(' · ') %></small><% } %><% if (r.contactOk) { %><br><span class="badge badge-ok">اجازه‌ی تماس دارد</span><% } %></td>
 <td><a href="tel:<%= r.mobile %>" dir="ltr"><%= r.mobile %></a></td>
 <td class="num"><span class="cat"><i class="sw sw-<%= r.category %>"></i><%= h.fa(r.nps) %></span></td>
-<td class="fu-comment"><%= [r.reason, r.freeComment].filter(Boolean).join(' — ') || '—' %><% if (r.lastOrderLabels.length) { %><br><small class="muted">سفارش آخر: <%= r.lastOrderLabels.join('، ') %></small><% } %></td>
+<td class="fu-comment"><%= [r.reason, r.freeComment, r.lapsedReason].filter(Boolean).join(' — ') || '—' %><% if (r.lastPurchaseLabel) { %><br><small class="muted">آخرین خرید: <%= r.lastPurchaseLabel %></small><% } %><% if (r.lastOrderLabels.length) { %><br><small class="muted">سفارش آخر: <%= r.lastOrderLabels.join('، ') %></small><% } %></td>
 <td><%= r.repShown || '—' %></td>
 <td><%= r.when %><% if (r.overdue) { %><br><span class="badge badge-danger">⚠ بیش از ۴۸ ساعت</span><% } %></td>
 <td><%= r.statusLabel %><% if (r.followupBy) { %><br><small class="muted"><%= r.followupBy %> · <%= h.faDateTime(r.followupAt) %></small><% } %><% if (r.followupNote) { %><br><small class="fu-note"><%= r.followupNote %></small><% } %></td>

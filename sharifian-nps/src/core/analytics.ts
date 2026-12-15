@@ -17,6 +17,10 @@ export interface Row {
   /** Question 8 option ids ([] when skipped). */
   lastOrder: string[];
   heardFrom: string | null;
+  /** «آخرین خرید» option id (D167). */
+  lastPurchase: string | null;
+  /** «چرا این مدت طولانی از ما خرید نکردی؟!», only with six months or more. */
+  lapsedReason: string | null;
   missingProduct: string | null;
   /** Question 11. */
   freeComment: string | null;

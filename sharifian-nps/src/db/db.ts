@@ -5,7 +5,7 @@ import { openSqlite, type DB } from './sqlite.ts';
 export type { DB };
 
 const SCHEMA = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export function openDb(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -39,12 +39,23 @@ function rebuildAnswerTables(db: DB, from: number): void {
   if (live === 0) for (const table of ANSWER_TABLES) db.exec(`DROP TABLE ${table}_v${from}`);
 }
 
+/**
+ * v3 → v4 (D167) only adds two columns, in place: by now the campaign may hold real answers, and nothing is
+ * rebuilt or dropped. Existing rows get NULL, which the new CHECK allows.
+ */
+function addLastPurchaseColumns(db: DB): void {
+  db.exec(`ALTER TABLE responses ADD COLUMN last_purchase TEXT
+    CHECK (last_purchase IS NULL OR last_purchase IN ('under_1m','m1_6','m6_12','over_1y'))`);
+  db.exec('ALTER TABLE responses ADD COLUMN lapsed_reason TEXT');
+}
+
 /** Schema version lives in PRAGMA user_version. */
 export function migrate(db: DB): void {
   const version = Number(db.pragma('user_version', { simple: true }));
   if (version >= SCHEMA_VERSION) return;
   db.transaction(() => {
-    if (version >= 1) rebuildAnswerTables(db, version);
+    if (version === 3) addLastPurchaseColumns(db);
+    else if (version >= 1) rebuildAnswerTables(db, version);
     else db.exec(SCHEMA);
     db.pragma(`user_version = ${SCHEMA_VERSION}`);
   })();

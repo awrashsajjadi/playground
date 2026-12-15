@@ -3,13 +3,13 @@ import {
   campaignDays, daily, filterCustomers, filterEvents, filterRows, followupList, funnel, groupNps,
   histogram, median, selectQuotes, summarize, themeBreakdown, toDayKey, type Filters, type Row,
 } from '../core/analytics.ts';
-import { RATING_KEYS, type Ratings } from '../core/answers.ts';
+import { LAPSED_IDS, RATING_KEYS, type Ratings } from '../core/answers.ts';
 import { matrixView, ratingPct } from '../core/charts.ts';
 import { faDayMonth, faFullDateTime, faNumericDate, faWeekdayDate } from '../core/date.ts';
 import { faDigits } from '../core/fa.ts';
 import { parseAnswers } from '../core/followup.ts';
 import {
-  callSummary, csat, dropouts, factorStats, heardFromAnalysis, importancePerformance, MATRIX_MIN_N, priorities, requestedProducts,
+  callSummary, csat, dropouts, factorStats, heardFromAnalysis, importancePerformance, lastPurchaseAnalysis, MATRIX_MIN_N, priorities, requestedProducts,
   shippingAnalysis, shippingProblemRate,
 } from '../core/insights.ts';
 import { CATEGORY_LABELS, LOW_IMPORTANCE_SAMPLE, QUADRANT_LABELS } from '../core/labels.ts';
@@ -72,6 +72,8 @@ function toRow(r: ResponseRow): Row {
     ratings,
     lastOrder: parse(r.last_order ?? '[]'),
     heardFrom: r.heard_from,
+    lastPurchase: r.last_purchase,
+    lapsedReason: r.lapsed_reason,
     missingProduct: r.missing_product,
     freeComment: r.free_comment,
     contactOk: r.contact_ok === 1,
@@ -160,6 +162,7 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const themeLabels = new Map(config.themes.map((t) => [t.id, t.label]));
   const lastOrderLabels = new Map(survey.lastOrder.options.map((o) => [o.id, o.label]));
   const heardLabels = new Map(survey.heardFrom.options.map((o) => [o.id, o.label]));
+  const purchaseLabels = new Map(survey.lastPurchase.options.map((o) => [o.id, o.label]));
   const describe = (r: Row) => ({
     ...r,
     categoryLabel: CATEGORY_LABELS[r.category],
@@ -167,6 +170,7 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
     whenFull: faFullDateTime(r.createdAt),
     lastOrderLabels: r.lastOrder.map((id) => lastOrderLabels.get(id) ?? id),
     heardFromLabel: r.heardFrom ? (heardLabels.get(r.heardFrom) ?? r.heardFrom) : null,
+    lastPurchaseLabel: r.lastPurchase ? (purchaseLabels.get(r.lastPurchase) ?? r.lastPurchase) : null,
     themeLabels: r.themes.map((id) => themeLabels.get(id) ?? id),
     statusLabel: survey.ui.followupStatus[r.followupStatus as keyof typeof survey.ui.followupStatus] ?? r.followupStatus,
     channel: survey.channels[r.src] ?? r.src,
@@ -245,6 +249,10 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
     },
     shipping: shippingAnalysis(rows, survey.lastOrder.options),
     heardFrom: heardFromAnalysis(rows, survey.heardFrom.options),
+    lastPurchase: (() => {
+      const a = lastPurchaseAnalysis(rows, survey.lastPurchase.options, LAPSED_IDS);
+      return { ...a, reasons: a.reasons.map(describe) };
+    })(),
     products: {
       ...products,
       max: products.products[0]?.count ?? 0,
@@ -260,7 +268,7 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
       { id: 'rep', title: 'کارشناس فروش', rows: groupNps(rows, (r) => r.salesRep ?? r.rep, repLabel) },
     ],
     comments: rows
-      .filter((r) => r.reason || r.freeComment)
+      .filter((r) => r.reason || r.freeComment || r.lapsedReason)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(describe),
     followups: followups.map((f) => ({ ...describe(f), overdue: f.overdue })),

@@ -41,6 +41,8 @@ export function describeResponse(ctx: Pick<AppContext, 'config'>, r: ResponseRow
     ratings: survey.ratings.items.map((item) => ({ label: item.label, value: r[item.key] })),
     lastOrder: parseList(r.last_order).map((id) => optionLabel(survey.lastOrder.options, id)),
     heardFrom: r.heard_from ? optionLabel(survey.heardFrom.options, r.heard_from) : null,
+    lastPurchase: r.last_purchase ? optionLabel(survey.lastPurchase.options, r.last_purchase) : null,
+    lapsedReason: r.lapsed_reason,
     missingProduct: r.missing_product,
     freeComment: r.free_comment,
     contactOk: r.contact_ok === 1,

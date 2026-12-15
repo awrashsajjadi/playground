@@ -122,7 +122,7 @@ test('question 8 chips exclude each other; a second tap clears a 1–5 rating an
   await nextPage(page);
 
   // Page 4: one option per row, lined up in a single column.
-  const boxes = await page.locator('.chips-col label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  const boxes = await page.locator('.step[data-step="4"] .chips-col label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
   expect(boxes).toHaveLength(4);
   for (const b of boxes.slice(1)) {
     expect(b.left).toBeCloseTo(boxes[0]!.left, 0);
@@ -149,6 +149,37 @@ test('question 8 chips exclude each other; a second tap clears a 1–5 rating an
   await expect(page.locator('#hf-google')).toBeChecked();
   await page.click('label[for="hf-google"]');
   await expect(page.locator('input[name="heard_from"]:checked')).toHaveCount(0);
+});
+
+test('«آخرین خرید»: «چرا…؟» opens for six months or more, keeps its text, and is saved with the answer (D167)', async ({ page }, info) => {
+  await page.goto('/');
+  await nextPage(page); // «شروع»
+  await expectPage(page, 2);
+  const box = page.locator('#lapsed-block');
+  await expect(box).toBeHidden();
+  await page.click('label[for="lp-m1_6"]');
+  await expect(box).toBeHidden();
+  await page.click('label[for="lp-m6_12"]');
+  await expect(box).toBeVisible();
+  await expect(box.locator('.question')).toHaveText('چرا این مدت طولانی از ما خرید نکردی؟!');
+  await page.fill('#lapsed_reason', 'یه مدت مغازه بسته بود');
+  await page.click('label[for="lp-under_1m"]');
+  await expect(box).toBeHidden();
+  await page.click('label[for="lp-over_1y"]');
+  await expect(box).toBeVisible();
+  await expect(page.locator('#lapsed_reason')).toHaveValue('یه مدت مغازه بسته بود'); // not lost
+  await page.click('label[for="lp-over_1y"]'); // a second tap clears the answer…
+  await expect(page.locator('input[name="last_purchase"]:checked')).toHaveCount(0);
+  await expect(box).toBeHidden(); // …and closes the box
+  await page.click('label[for="lp-over_1y"]');
+  await nextPage(page);
+  await pickScore(page, 4);
+  await nextPage(page);
+  await nextPage(page);
+  await page.fill('#mobile', uniqueMobile(info));
+  await waitPastMinimumFillTime(page);
+  await page.click('[data-submit]');
+  await page.waitForURL('**/thanks');
 });
 
 test('«قبلی» keeps the answers, changing the score changes only the title, and a reload restores the draft', async ({ page }) => {

@@ -234,7 +234,7 @@ describe('exports', () => {
       ),
     );
     await respond('09121111111', 1, {
-      reason: '=HYPERLINK("x") قیمت گران', r_quality: 4, r_packaging: 1, last_order: ['very_late'], heard_from: 'friends',
+      reason: '=HYPERLINK("x") قیمت گران', r_quality: 4, r_packaging: 1, last_order: ['very_late'], heard_from: 'friends', last_purchase: 'over_1y', lapsed_reason: '=SUM(1) جنس نبود',
       missing_product: 'هل سبز', contact_ok: true,
     });
     await respond('09122222222', 5, { free_comment: 'دیر رسید' }); // tier-A detractor: queued without permission
@@ -255,7 +255,7 @@ describe('exports', () => {
     const lines = csvLines(res.body);
     expect(lines).toHaveLength(5);
     expect(lines[0]).toBe(
-      'شناسه,تاریخ و ساعت (شمسی، تهران),زمان UTC,موبایل,امتیاز NPS,دسته,دلیل امتیاز,' +
+      'شناسه,تاریخ و ساعت (شمسی، تهران),زمان UTC,موبایل,امتیاز NPS,دسته,دلیل امتیاز,آخرین خرید,چرا مدتی خرید نکرده,' +
         'نمره: کیفیت محصولات‌مون,نمره: یکدست بودن کیفیت از یه سفارش تا سفارش بعدی (تازگی، عطر، رنگ),' +
         'نمره: راحتی ثبت سفارش,نمره: سرعت و پاسخگویی تیم فروش,نمره: کیفیت بسته‌بندی,' +
         'سفارش آخر,آشنایی از,محصول درخواستی,حرف آخر,موضوع‌های متن,اجازه‌ی تماس,کانال,کد کارشناس لینک,' +
@@ -263,11 +263,11 @@ describe('exports', () => {
         'مدت تکمیل (ثانیه),نوع داده',
     );
     expect(lines[1]).toContain(
-      `,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",4,,,,1,خیلی دیر,دوستان,هل سبز,,قیمت,بله,مستقیم,`,
+      `,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",بیش از ۱ سال پیش,'=SUM(1) جنس نبود,4,,,,1,خیلی دیر,دوستان,هل سبز,,قیمت,بله,مستقیم,`,
     );
     expect(lines[1]).toContain('1405/08/18 10:00');
     expect(lines[1]).toMatch(/,علی,عطاری علی,تهران,,,C,r01,در انتظار تماس,,,,5,واقعی$/);
-    expect(lines[2]).toContain(',09122222222,5,منتقد,,,,,,,,,,دیر رسید,ارسال و تحویل,خیر,');
+    expect(lines[2]).toContain(',09122222222,5,منتقد,,,,,,,,,,,,دیر رسید,ارسال و تحویل,خیر,');
   });
 
   it('non-respondents.csv lists customers without a response, with the reminder-SMS link (channel sms2)', async () => {
@@ -282,12 +282,12 @@ describe('exports', () => {
     const lines = csvLines((await download('/admin/export/followups.csv', auth.cookie)).body);
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe(
-      'تاریخ و ساعت پاسخ,نام,شرکت,موبایل,امتیاز,دسته,دلیل امتیاز,حرف آخر,سفارش آخر,اجازه‌ی تماس,سطح,کارشناس فروش,' +
+      'تاریخ و ساعت پاسخ,نام,شرکت,موبایل,امتیاز,دسته,دلیل امتیاز,حرف آخر,سفارش آخر,آخرین خرید,چرا مدتی خرید نکرده,اجازه‌ی تماس,سطح,کارشناس فروش,' +
         'وضعیت پیگیری,یادداشت,پیگیری‌کننده,زمان پیگیری,بیش از ۴۸ ساعت بدون پیگیری',
     );
-    expect(lines[1]).toContain(',سارا,سوپر سارا,09122222222,5,منتقد,,دیر رسید,,خیر,A,r02,در انتظار تماس,');
-    expect(lines[2]).toContain(`,علی,عطاری علی,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",,خیلی دیر,بله,C,r01,`);
-    expect(lines[3]).toContain(',,,09129999999,10,مروج,,,,بله,,,در انتظار تماس,');
+    expect(lines[1]).toContain(',سارا,سوپر سارا,09122222222,5,منتقد,,دیر رسید,,,,خیر,A,r02,در انتظار تماس,');
+    expect(lines[2]).toContain(`,علی,عطاری علی,09121111111,1,منتقد,"'=HYPERLINK(""x"") قیمت گران",,خیلی دیر,بیش از ۱ سال پیش,'=SUM(1) جنس نبود,بله,C,r01,`);
+    expect(lines[3]).toContain(',,,09129999999,10,مروج,,,,,,بله,,,در انتظار تماس,');
     expect(lines[1]).toMatch(/,خیر$/); // not overdue yet
     t.advance(49 * 3600_000);
     expect(csvLines((await download('/admin/export/followups.csv', auth.cookie)).body)[1]).toMatch(/,بله$/);

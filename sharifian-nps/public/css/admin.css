@@ -266,6 +266,8 @@ figcaption p { margin: 0 0 6px; }
 .star-form { margin-inline-start: auto; }
 .star { background: none; border: 0; font-size: 20px; line-height: 1; color: #a16207; cursor: pointer; padding: 4px; min-width: 32px; min-height: 32px; }
 .quote-text { margin: 6px 0; white-space: pre-line; }
+/* «آخرین خرید»: the answers to «چرا…؟» from customers who have not bought for six months or more (D167). */
+.lapsed-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .tag { font-size: 12px; background: #f3f0ea; border-radius: 999px; padding: 1px 8px; }
 .tag-theme { background: var(--accent-soft); color: var(--accent-dark); }

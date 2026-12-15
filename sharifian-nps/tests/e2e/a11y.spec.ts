@@ -19,8 +19,9 @@ test('all 5 form pages and the thanks page have no critical or serious accessibi
   await audit(page, 'page 1 (welcome)');
   await nextPage(page);
   await expectPage(page, 2);
+  await page.click('label[for="lp-over_1y"]'); // opens «چرا این مدت طولانی از ما خرید نکردی؟!»
   await page.click('label[for="r_quality-4"]');
-  await audit(page, 'page 2');
+  await audit(page, 'page 2 with the lapsed box');
   await nextPage(page);
   await expectPage(page, 3);
   await audit(page, 'page 3');

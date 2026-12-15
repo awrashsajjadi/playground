@@ -156,6 +156,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 /* Pages 3 and 4 hold more than one question */
 .q-block + .q-block { margin-top: 30px; }
 .q-block .question { font-size: 18px; margin-bottom: 14px; }
+/* Page 2 (D167): last purchase, the «why» box for six months or more, then the ratings. */
+.lapsed + .q-block { margin-top: 30px; }
+.lapsed .question { font-size: 18px; margin-bottom: 14px; }
 
 /* Chips (question 8 checkboxes, question 9 radios) */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }

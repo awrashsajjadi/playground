@@ -219,13 +219,41 @@ export function shippingAnalysis(rows: readonly Row[], options: readonly Option[
 
 /** One answer per respondent: how many chose each source, and the NPS of each source's group. */
 export function heardFromAnalysis(rows: readonly Row[], options: readonly Option[]) {
-  const answered = rows.filter((r) => r.heardFrom !== null && options.some((o) => o.id === r.heardFrom));
+  return choiceAnalysis(rows, (r) => r.heardFrom, options);
+}
+
+/** A single-choice question: how many chose each option (share of who answered) and each group's NPS. */
+export function choiceAnalysis(rows: readonly Row[], valueOf: (r: Row) => string | null, options: readonly Option[]) {
+  const answered = rows.filter((r) => {
+    const v = valueOf(r);
+    return v !== null && options.some((o) => o.id === v);
+  });
   const distribution: OptionCount[] = options.map((o) => {
-    const count = answered.filter((r) => r.heardFrom === o.id).length;
+    const count = answered.filter((r) => valueOf(r) === o.id).length;
     return { id: o.id, label: o.label, count, share: answered.length ? count / answered.length : null };
   });
-  const groups = options.map((o) => segmentRow(o.id, o.label, answered.filter((r) => r.heardFrom === o.id)));
+  const groups = options.map((o) => segmentRow(o.id, o.label, answered.filter((r) => valueOf(r) === o.id)));
   return { answered: answered.length, distribution, groups };
+}
+
+// ───────────────────────── «آخرین خرید» (D167) ─────────────────────────
+
+/**
+ * When each respondent last bought, the NPS of each group, and the share who have not bought for six months or
+ * more ("lapsed") with their answers to «چرا…؟», newest first.
+ */
+export function lastPurchaseAnalysis(rows: readonly Row[], options: readonly Option[], lapsedIds: readonly string[]) {
+  const base = choiceAnalysis(rows, (r) => r.lastPurchase, options);
+  const lapsedRows = rows.filter((r) => r.lastPurchase !== null && lapsedIds.includes(r.lastPurchase));
+  return {
+    ...base,
+    lapsed: lapsedRows.length,
+    lapsedShare: base.answered ? lapsedRows.length / base.answered : null,
+    lapsedNps: segmentRow('lapsed', 'شش ماه یا بیشتر', lapsedRows).nps,
+    reasons: lapsedRows
+      .filter((r) => r.lapsedReason)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  };
 }
 
 // ───────────────────────── requested products (§6.12, D111) ─────────────────────────

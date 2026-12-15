@@ -9,6 +9,8 @@ import { openDb, SCHEMA_VERSION, type DB } from '../../src/db/db.ts';
 const V1_SCHEMA = readFileSync(new URL('../fixtures/schema-v1.sql', import.meta.url), 'utf8');
 // The v2 schema as it stood before the owner's form changes (D157), for the v2 → v3 migration.
 const V2_SCHEMA = readFileSync(new URL('../fixtures/schema-v2.sql', import.meta.url), 'utf8');
+// The v3 schema as it was before «آخرین خرید» (D167), for the in-place v3 → v4 migration.
+const V3_SCHEMA = readFileSync(new URL('../fixtures/schema-v3.sql', import.meta.url), 'utf8');
 
 let dir: string;
 const opened: DB[] = [];
@@ -131,7 +133,7 @@ function v2Database(kinds: string[]): string {
 describe('migration v2 → v3: packaging instead of price, source instead of payment (D157)', () => {
   it('without real answers: demo answers go, customers stay, the new columns exist', () => {
     const db = open(v2Database(['demo', 'test']));
-    expect(db.pragma('user_version', { simple: true })).toBe(3);
+    expect(db.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION);
     expect(tables(db)).toEqual(['customers', 'duplicate_attempts', 'events', 'responses']);
     expect(db.prepare('SELECT COUNT(*) n FROM customers').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT COUNT(*) n FROM responses').get()).toEqual({ n: 0 });
@@ -149,5 +151,28 @@ describe('migration v2 → v3: packaging instead of price, source instead of pay
     expect(db.prepare('SELECT kind, r_price, payment_fit FROM responses_v2').all()).toEqual([
       { kind: 'live', r_price: 2, payment_fit: 'needs_flex' },
     ]);
+  });
+});
+
+describe('migration v3 → v4: «آخرین خرید», in place, real answers kept (D167)', () => {
+  it('adds the two columns to the existing table; every answer and customer stays', () => {
+    const path = join(dir, 'nps-v3.db');
+    const raw = new Database(path);
+    raw.exec(V3_SCHEMA);
+    raw.pragma('user_version = 3');
+    raw.prepare("INSERT INTO customers (mobile, name, imported_at) VALUES ('09121111111', 'علی', 'x')").run();
+    raw.prepare(`INSERT INTO responses (mobile, customer_id, nps, category, heard_from, created_at, kind)
+      VALUES ('09121111111', 1, 9, 'promoter', 'friends', 'x', 'live')`).run();
+    raw.close();
+    const db = open(path);
+    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(tables(db)).toEqual(['customers', 'duplicate_attempts', 'events', 'responses']);
+    expect(db.prepare('SELECT nps, heard_from, last_purchase, lapsed_reason, kind FROM responses').all()).toEqual([
+      { nps: 9, heard_from: 'friends', last_purchase: null, lapsed_reason: null, kind: 'live' },
+    ]);
+    const insert = (lp: string) => () => db.prepare(`INSERT INTO responses (mobile, nps, category, created_at, last_purchase)
+      VALUES ('09122222222', 3, 'detractor', 'x', ?)`).run(lp);
+    expect(insert('yesterday')).toThrow(/CHECK/);
+    expect(insert('over_1y')().changes).toBe(1);
   });
 });

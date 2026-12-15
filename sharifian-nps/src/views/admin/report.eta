@@ -57,6 +57,12 @@
 <div class="r-panel"><h2>از کجا با ما آشنا شدند <small class="muted">— <%= h.faNumber(d.heardFrom.answered) %> جواب</small></h2><%~ include('./_hbars', { items: d.heardFrom.distribution, h }) %></div>
 </section>
 
+<% const lp = d.lastPurchase; %>
+<section class="r-grid">
+<div class="r-panel"><h2>آخرین خرید <small class="muted">— <%= h.faNumber(lp.answered) %> جواب</small></h2><%~ include('./_hbars', { items: lp.distribution, h }) %><% if (lp.answered) { %><p class="r-note"><%= h.faPercent(lp.lapsedShare) %> شش ماه یا بیشتر خرید نکرده‌اند<% if (lp.lapsedNps !== null) { %>؛ NPS آن‌ها <bdi dir="ltr"><%= h.faSigned(lp.lapsedNps) %></bdi><% } %>.</p><% } %></div>
+<div class="r-panel"><h2>چرا این مدت خرید نکرده‌اند <small class="muted">— <%= h.faNumber(lp.reasons.length) %> جواب</small></h2><% if (lp.reasons.length) { %><ul class="r-lapsed"><% for (const r of lp.reasons.slice(0, 6)) { %><li>«<%= r.lapsedReason %>» <small class="muted">— <%= r.name || 'مشتری مچ‌نشده' %><% if (r.tier) { %>، سطح <%= r.tier %><% } %></small></li><% } %></ul><% } else { %><p class="muted">هنوز کسی دلیلی ننوشته است.</p><% } %></div>
+</section>
+
 <section class="r-grid">
 <figure class="r-chart"><figcaption>موضوع‌های متن نظرها</figcaption><div class="chart-box chart-box-tall"><canvas id="ch-themes" role="img" aria-label="موضوع‌ها"></canvas></div></figure>
 <div class="r-panel"><h2>۵ محصول درخواستی پرتکرار</h2>

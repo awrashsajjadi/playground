@@ -121,6 +121,27 @@ describe('GET /', () => {
 });
 
 describe('POST /api/submit (JSON)', () => {
+  it('«آخرین خرید»: the answer is stored; «چرا…؟» only with six months or more, otherwise dropped (D167)', async () => {
+    const row = () => t.db.prepare('SELECT last_purchase, lapsed_reason, theme_tags FROM responses ORDER BY id DESC').get();
+    expect((await submitJson(t.app, await minimal({ mobile: '09121230001', last_purchase: 'over_1y', lapsed_reason: '  قیمت‌ها بالا بود  ' }))).statusCode).toBe(201);
+    expect(row()).toMatchObject({ last_purchase: 'over_1y', lapsed_reason: 'قیمت‌ها بالا بود' });
+    expect(JSON.parse((row() as { theme_tags: string }).theme_tags)).toContain('price'); // the reason feeds the themes
+    expect((await submitJson(t.app, await minimal({ mobile: '09121230002', last_purchase: 'under_1m', lapsed_reason: 'typed, then changed' }))).statusCode).toBe(201);
+    expect(row()).toMatchObject({ last_purchase: 'under_1m', lapsed_reason: null });
+    expect((await submitJson(t.app, await minimal({ mobile: '09121230003' }))).statusCode).toBe(201);
+    expect(row()).toMatchObject({ last_purchase: null, lapsed_reason: null });
+  });
+
+  it('«آخرین خرید»: an unknown answer or an over-long reason → 400 on page 2', async () => {
+    const bad = await submitJson(t.app, await minimal({ last_purchase: 'yesterday' }));
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().fields).toEqual({ last_purchase: 'invalid' });
+    const long = await submitJson(t.app, await minimal({ last_purchase: 'm6_12', lapsed_reason: 'ب'.repeat(1001) }));
+    expect(long.statusCode).toBe(400);
+    expect(long.json().fields).toEqual({ lapsed_reason: 'too_long' });
+    expect(long.json().messages.lapsed_reason).toBe(t.config.survey.ui.errors.tooLong.replace('{max}', '۱۰۰۰'));
+  });
+
   it('quick path: only the score and the mobile → 201, every other item null', async () => {
     const res = await submitJson(t.app, await minimal({ src: 'sms', rep: 'r01' }));
     expect(res.statusCode).toBe(201);

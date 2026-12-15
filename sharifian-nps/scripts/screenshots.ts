@@ -36,6 +36,8 @@ interface Flow {
   ratings: Record<string, number>;
   lastOrder: string[];
   heardFrom: string;
+  lastPurchase: string;
+  lapsedReason?: string;
   missingProduct: string;
   freeComment: string;
   mobile: string;
@@ -47,9 +49,11 @@ const FLOWS: Flow[] = [
     options: android360,
     nps: 7,
     reason: 'ارسال گاهی دیر می‌رسه؛ اگه زمان تحویل دقیق‌تر بشه ۱۰ می‌دم.',
-    ratings: { r_quality: 4, r_consistency: 4, r_ordering: 3, r_sales_team: 5 }, // price left empty: every rating is optional
+    ratings: { r_quality: 4, r_consistency: 4, r_ordering: 3, r_sales_team: 5 }, // packaging left empty: every rating is optional
     lastOrder: ['bit_late', 'damaged_incomplete'],
     heardFrom: 'google',
+    lastPurchase: 'over_1y',
+    lapsedReason: 'یه مدت کارشناس فروش تماس نگرفت و از جای دیگه خرید کردیم.',
     missingProduct: 'زرشک پفکی بسته‌ی یک کیلویی',
     freeComment: 'کارتن‌ها رو محکم‌تر ببندید، دو تا بسته پاره رسید.',
     mobile: '0935-765-4321',
@@ -62,6 +66,7 @@ const FLOWS: Flow[] = [
     ratings: { r_quality: 5, r_consistency: 5, r_ordering: 4, r_sales_team: 4, r_packaging: 3 },
     lastOrder: ['on_time_ok'],
     heardFrom: 'instagram',
+    lastPurchase: 'under_1m',
     missingProduct: '',
     freeComment: '',
     mobile: '۰۹۱۲ ۱۲۳ ۴۵۶۷', // Persian digits and spaces are normalised by the server
@@ -99,6 +104,8 @@ async function surveyFlow(browser: Browser, server: RunningServer, f: Flow) {
   await shot(page, `01-page1-welcome-${f.device}`, true);
 
   await nextPage(page, 2);
+  await page.click(`label[for="lp-${f.lastPurchase}"]`);
+  if (f.lapsedReason) await page.fill('#lapsed_reason', f.lapsedReason);
   for (const [key, n] of Object.entries(f.ratings)) await page.click(`label[for="${key}-${n}"]`);
   await shot(page, `02-page2-${f.device}`, true);
 

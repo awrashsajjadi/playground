@@ -17,7 +17,9 @@
 </dl>
 <h3>جواب‌های نظرسنجی</h3>
 <dl class="answers">
-<div><dt>دلیل امتیاز</dt><dd><%= r.reason || '—' %></dd></div>
+<div><dt><%= s.lastPurchase.question %></dt><dd><%= r.lastPurchase || '—' %></dd></div>
+<% if (r.lapsedReason) { %><div><dt><%= s.lastPurchase.lapsed.question %></dt><dd><%= r.lapsedReason %></dd></div>
+<% } %><div><dt>دلیل امتیاز</dt><dd><%= r.reason || '—' %></dd></div>
 <% for (const x of r.ratings) { %><div><dt><%= x.label %></dt><dd><%= x.value === null ? '—' : h.fa(x.value) + ' از ۵' %></dd></div>
 <% } %><div><dt><%= s.lastOrder.question %></dt><dd><%= r.lastOrder.join('، ') || '—' %></dd></div>
 <div><dt><%= s.heardFrom.question %></dt><dd><%= r.heardFrom || '—' %></dd></div>

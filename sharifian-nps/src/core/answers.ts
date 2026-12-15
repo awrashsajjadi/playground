@@ -11,6 +11,10 @@ export const DAMAGED_ID = 'damaged_incomplete';
 
 /** «از کجا با ما آشنا شدید؟» (owner's change, D157). */
 export const HEARD_FROM_IDS = ['instagram', 'google', 'friends', 'other'] as const;
+/** «آخرین باری که از ما خرید کردین کی بوده؟» (owner's change, D167). */
+export const LAST_PURCHASE_IDS = ['under_1m', 'm1_6', 'm6_12', 'over_1y'] as const;
+/** The answers that open «چرا این مدت طولانی از ما خرید نکردی؟!» (six months or more, D167). */
+export const LAPSED_IDS: readonly string[] = ['m6_12', 'over_1y'];
 
 export interface OptionDef {
   id: string;

@@ -1,7 +1,7 @@
 // Demo data for reviewing the dashboard before the campaign: 500 customers + 180 realistic responses (spec §8).
 // Every row is marked (customers.is_demo, responses.kind='demo', events 'demo-*') so seed:clear removes
 // exactly these rows and nothing real. Deterministic (fixed PRNG seed) so screenshots are reproducible.
-import { DAMAGED_ID, RATING_KEYS, type RatingKey } from '../core/answers.ts';
+import { DAMAGED_ID, LAPSED_IDS, RATING_KEYS, type RatingKey } from '../core/answers.ts';
 import { tehranDayKey } from '../core/date.ts';
 import { categorize, type Category } from '../core/nps.ts';
 import { compileThemes, responseText, tagThemes } from '../core/themes.ts';
@@ -147,6 +147,18 @@ export function coherentLastOrder(lastOrder: string[], texts: (string | null)[])
 }
 
 /** Question 10 answers, with real-world spelling variants (normalised later by the dashboard). */
+/** Answers to «چرا این مدت طولانی از ما خرید نکردی؟!» (D167). */
+const LAPSED_REASONS = [
+  'قیمت‌ها نسبت به پخش‌کننده‌های دیگه بالاتر بود.',
+  'یه مدت مغازه رو بسته بودیم و بازسازی داشتیم.',
+  'سفارش قبلی دیر رسید، از جای دیگه خرید کردیم.',
+  'کارشناس فروش دیگه پیگیر نبود و تماس نگرفت.',
+  'جنسی که می‌خواستیم موجود نبود.',
+  'شرایط پرداخت برامون سخت شد.',
+  'از یه تأمین‌کننده‌ی محلی خرید می‌کنیم که نزدیک‌تره.',
+  'هنوز از خرید قبلی جنس داریم.',
+];
+
 const PRODUCTS: [string, number][] = [
   ['زعفران نیم‌مثقالی', 14], ['دارچین لوله‌ای', 11], ['هل سبز درشت', 9], ['زیره کرمانی', 7], ['زعفران نیم مثقالی', 4],
   ['فلفل سفید', 6], ['سماق بسته‌ی کوچک', 5], ['زرشک پفکی', 5], ['گل‌محمدی خشک', 4], ['دارچين لوله‌اي', 2],
@@ -252,11 +264,11 @@ export function seedDemo(
     }
 
     const insertResponse = db.prepare(`INSERT INTO responses (mobile, customer_id, nps, category, reason,
-      r_quality, r_consistency, r_ordering, r_sales_team, r_packaging, last_order, heard_from, missing_product, free_comment,
+      r_quality, r_consistency, r_ordering, r_sales_team, r_packaging, last_order, heard_from, last_purchase, lapsed_reason, missing_product, free_comment,
       contact_ok, src, rep, duration_ms, ip_hash, user_agent, created_at, followup_status, followup_note, followup_by,
       followup_at, followup_answers, theme_tags, featured, kind)
       VALUES (@mobile, @customer_id, @nps, @category, @reason, @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_packaging,
-      @last_order, @heard_from, @missing_product, @free_comment, @contact_ok, @src, @rep, @duration_ms, @ip_hash, @user_agent,
+      @last_order, @heard_from, @last_purchase, @lapsed_reason, @missing_product, @free_comment, @contact_ok, @src, @rep, @duration_ms, @ip_hash, @user_agent,
       @created_at, @followup_status, @followup_note, @followup_by, @followup_at, @followup_answers, @theme_tags, 0, 'demo')`);
     const insertEvent = db.prepare('INSERT OR IGNORE INTO events (session_id, type, nps, src, created_at) VALUES (?, ?, ?, ?, ?)');
 
@@ -289,6 +301,8 @@ export function seedDemo(
       let reason: string | null = null;
       let lastOrder: string[] = [];
       let heardFrom: string | null = null;
+      let lastPurchase: string | null = null;
+      let lapsedReason: string | null = null;
       let missingProduct: string | null = null;
       let freeComment: string | null = null;
       if (!minimal) {
@@ -309,6 +323,13 @@ export function seedDemo(
           } else {
             lastOrder = ['on_time_ok'];
           }
+        }
+        if (!chance(0.08)) {
+          // The less satisfied, the longer since the last order; about half of those explain why.
+          lastPurchase = weighted<readonly [string, number]>([
+            ['under_1m', clamp(42 + 12 * z, 10, 70)], ['m1_6', 34], ['m6_12', clamp(14 - 6 * z, 4, 30)], ['over_1y', clamp(8 - 5 * z, 2, 25)],
+          ])[0];
+          if (LAPSED_IDS.includes(lastPurchase) && chance(0.55)) lapsedReason = pick(LAPSED_REASONS);
         }
         if (!chance(0.12)) {
           // Friends bring the happiest customers; Google the least loyal.
@@ -372,6 +393,8 @@ export function seedDemo(
         ...ratings,
         last_order: lastOrder.length ? JSON.stringify(lastOrder) : null,
         heard_from: heardFrom,
+        last_purchase: lastPurchase,
+        lapsed_reason: lapsedReason,
         missing_product: missingProduct,
         free_comment: freeComment,
         contact_ok: contactOk ? 1 : 0,
@@ -386,7 +409,7 @@ export function seedDemo(
         followup_by: by,
         followup_at: at,
         followup_answers: answers,
-        theme_tags: JSON.stringify(tagThemes(responseText(reason, freeComment), themes)),
+        theme_tags: JSON.stringify(tagThemes(responseText(reason, freeComment, lapsedReason), themes)),
       });
       const sid = `demo-r${i}`;
       for (const type of ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done', 'submitted']) {

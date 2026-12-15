@@ -1,4 +1,4 @@
--- Sharifian NPS — schema v3 (v2 plus the owner's form changes, D157). Applied by db.ts; older databases are migrated there (D99).
+-- Sharifian NPS — schema v4 (v2 plus the owner's form changes, D157 and D167). Applied by db.ts; older databases are migrated there (D99).
 -- All timestamps are UTC ISO-8601 strings. [+] marks columns that are not in the spec's §4 (see DECISIONS.md D100).
 
 CREATE TABLE IF NOT EXISTS customers (
@@ -31,6 +31,8 @@ CREATE TABLE responses (
   last_order       TEXT CHECK (last_order IS NULL OR json_valid(last_order)),
                                                          -- JSON array of option ids: on_time_ok | bit_late | very_late | damaged_incomplete
   heard_from       TEXT CHECK (heard_from IS NULL OR heard_from IN ('instagram','google','friends','other')),
+  last_purchase    TEXT CHECK (last_purchase IS NULL OR last_purchase IN ('under_1m','m1_6','m6_12','over_1y')),  -- D167
+  lapsed_reason    TEXT,                                 -- «چرا این مدت طولانی از ما خرید نکردی؟!» (D167)
   missing_product  TEXT,
   free_comment     TEXT,
   contact_ok       INTEGER NOT NULL DEFAULT 0,

@@ -288,6 +288,8 @@ docker compose up -d --build
 | `ratings.items[].short` | نام کوتاه هر عامل در داشبورد و گزارش (اختیاری، حداکثر ۲۴ حرف) |
 | `lastOrder.question`، `lastOrder.options[].label` | سؤال ۸ و برچسب گزینه‌هایش |
 | `heardFrom.question`، `heardFrom.options[].label` | سؤال ۹ («از کجا با ما آشنا شدید؟») و برچسب گزینه‌هایش |
+| `lastPurchase.question`، `lastPurchase.options[].label` | «آخرین باری که از ما خرید کردین کی بوده؟» بالای صفحه‌ی ۲ و ۴ بازه‌اش (D167) |
+| `lastPurchase.lapsed.question`، `.rows`، `.maxLength` | باکسی که برای «بین ۶ ماه تا ۱ سال پیش» و «بیش از ۱ سال پیش» باز می‌شود: «چرا این مدت طولانی از ما خرید نکردی؟!» |
 | `missingProduct.*`، `freeComment.*` | سؤال ۱۰ و ۱۱، متن کم‌رنگ داخل کادر (`placeholder`) و سقف حرف‌ها (`maxLength`) |
 | `mobile.*` | سؤال موبایل، پیام خطا، متن چک‌باکس اجازه‌ی تماس، متن حریم خصوصی و دکمه‌ی «ثبت نظر» |
 | `thanks.*`، `states.*` | صفحه‌ی تشکر و پیام‌های «به‌زودی»، «تموم شد» و «قبلاً ثبت کردید» |

@@ -1,6 +1,7 @@
 <% layout('./layout', { withScript: true }) %>
 <% const s = it.survey, ui = s.ui, h = it.h, v = it.values || {}, m = it.messages || {}; %>
 <% const rv = v.ratings || {}, lo = v.lastOrder || []; %>
+<% const lapsedOpen = ['m6_12', 'over_1y'].includes(v.lastPurchase); %>
 <% const npsVal = /^(10|[0-9])$/.test(String(v.nps ?? '')) ? Number(v.nps) : null; %>
 <% const reasonTitle = npsVal === null ? ui.reasonFallbackTitle : npsVal >= 9 ? s.reason.titles.promoter : npsVal >= 7 ? s.reason.titles.passive : s.reason.titles.detractor; %>
 <% const err = (name) => `<p class="field-error" id="${name}-error" role="alert"${m[name] ? '' : ' hidden'}>${h.escape(m[name] || '')}</p>`; %>
@@ -18,8 +19,21 @@
 <div class="nav nav-start js-only"><button type="button" class="btn" data-next><%= ui.start %></button></div>
 </section>
 
-<section class="step" data-step="2" tabindex="-1" aria-labelledby="q3">
-<fieldset class="ratings" aria-describedby="ratings-hint">
+<section class="step" data-step="2" tabindex="-1" aria-labelledby="qp">
+<fieldset class="q-block">
+<legend id="qp" class="question"><%= s.lastPurchase.question %></legend>
+<div class="chips chips-col">
+<% for (const o of s.lastPurchase.options) { %><input class="sr-only" type="radio" name="last_purchase" id="lp-<%= o.id %>" value="<%= o.id %>" data-clearable<%~ v.lastPurchase === o.id ? ' checked' : '' %>><label for="lp-<%= o.id %>"><%= o.label %></label>
+<% } %></div>
+<%~ err('last_purchase') %>
+</fieldset>
+<div class="reason lapsed<%= lapsedOpen ? ' is-open' : '' %>" id="lapsed-block">
+<label id="qlapsed" class="question" for="lapsed_reason"><%= s.lastPurchase.lapsed.question %></label>
+<textarea id="lapsed_reason" name="lapsed_reason" rows="<%= s.lastPurchase.lapsed.rows %>" maxlength="<%= s.lastPurchase.lapsed.maxLength %>"<%~ m.lapsed_reason ? ' aria-invalid="true"' : '' %> aria-describedby="lapsed_reason-error"><%= v.lapsedReason || '' %></textarea>
+<p class="counter" id="lapsed_reason-counter" aria-live="polite" hidden></p>
+<%~ err('lapsed_reason') %>
+</div>
+<fieldset class="ratings q-block" aria-describedby="ratings-hint">
 <legend id="q3" class="question"><%= s.ratings.title %></legend>
 <p class="hint" id="ratings-hint"><%= s.ratings.hint %></p>
 <% for (const item of s.ratings.items) { %><div class="rating" role="radiogroup" aria-labelledby="l-<%= item.key %>">

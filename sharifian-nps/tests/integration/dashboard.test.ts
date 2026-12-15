@@ -162,7 +162,7 @@ describe('GET /admin/dashboard', () => {
     ]) {
       expect(res.body, marker).toContain(marker);
     }
-    expect(res.body.match(/class="nps-table"/g)).toHaveLength(7); // channels + shipping groups + source groups + 4 segments
+    expect(res.body.match(/class="nps-table"/g)).toHaveLength(8); // channels + shipping + source + last purchase groups + 4 segments
     // Every funnel stage has its own fill color (7 since D157), and no value leaks into the page as undefined/NaN.
     const fills = [...res.body.matchAll(/class="f-fill" style="width:[\d.]+%;background:(#[0-9a-f]{6})"/g)].map((m) => m[1]);
     expect(fills).toHaveLength(7);
