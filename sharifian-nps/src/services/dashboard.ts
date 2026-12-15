@@ -9,8 +9,8 @@ import { faDayMonth, faFullDateTime, faNumericDate, faWeekdayDate } from '../cor
 import { faDigits } from '../core/fa.ts';
 import { parseAnswers } from '../core/followup.ts';
 import {
-  callSummary, csat, dropouts, factorStats, importancePerformance, MATRIX_MIN_N, priorities, requestedProducts,
-  shareBreakdown, shippingAnalysis, shippingProblemRate,
+  callSummary, csat, dropouts, factorStats, heardFromAnalysis, importancePerformance, MATRIX_MIN_N, priorities, requestedProducts,
+  shippingAnalysis, shippingProblemRate,
 } from '../core/insights.ts';
 import { CATEGORY_LABELS, LOW_IMPORTANCE_SAMPLE, QUADRANT_LABELS } from '../core/labels.ts';
 import { CATEGORIES, type Category } from '../core/nps.ts';
@@ -30,28 +30,11 @@ export const CHART_COLORS = {
   muted: '#6f6a63',
 } as const;
 
-/**
- * Question 9 options in the colors of the NPS categories, which share its order from good to bad:
- * «کاملاً» green, «تا حدی» gray, «بیشتر انعطاف لازم داره» orange. Already validated as a set (D140).
- */
-export const PAYMENT_COLORS: Record<string, string> = {
-  full: CHART_COLORS.promoter,
-  partial: CHART_COLORS.passive,
-  needs_flex: CHART_COLORS.detractor,
-};
-
-/** Text on those fills: white only clears WCAG AA on the green; the gray and orange take dark text. */
-export const PAYMENT_INK: Record<string, string> = {
-  full: '#ffffff',
-  partial: CHART_COLORS.text,
-  needs_flex: CHART_COLORS.text,
-};
-
 /** How each drop-out step reads under the funnel: the furthest page the visitor finished. */
 export const DROPOUT_LABELS: Record<string, string> = {
   nps_selected: 'فقط امتیاز داد',
-  page2_done: 'تا صفحه‌ی ۲',
   page3_done: 'تا صفحه‌ی ۳',
+  page4_done: 'تا صفحه‌ی ۴',
 };
 
 /** Requested products shown before the «بقیه» fold. */
@@ -59,9 +42,11 @@ export const PRODUCTS_SHOWN = 15;
 
 export const FUNNEL_LABELS: Record<string, string> = {
   view: 'بازدید',
+  started: 'زدن «شروع»',
+  page2_done: 'رد شدن از نمره‌ها',
   nps_selected: 'انتخاب امتیاز',
-  page2_done: 'رد شدن از صفحه‌ی ۲',
-  page3_done: 'رد شدن از صفحه‌ی ۳',
+  page3_done: 'رد شدن از صفحه‌ی امتیاز',
+  page4_done: 'رد شدن از صفحه‌ی ۴',
   submitted: 'ثبت نهایی',
 };
 
@@ -85,7 +70,7 @@ function toRow(r: ResponseRow): Row {
     reason: r.reason,
     ratings,
     lastOrder: parse(r.last_order ?? '[]'),
-    paymentFit: r.payment_fit,
+    heardFrom: r.heard_from,
     missingProduct: r.missing_product,
     freeComment: r.free_comment,
     contactOk: r.contact_ok === 1,
@@ -173,14 +158,14 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const themes = themeBreakdown(rows, config.themes);
   const themeLabels = new Map(config.themes.map((t) => [t.id, t.label]));
   const lastOrderLabels = new Map(survey.lastOrder.options.map((o) => [o.id, o.label]));
-  const paymentLabels = new Map(survey.paymentFit.options.map((o) => [o.id, o.label]));
+  const heardLabels = new Map(survey.heardFrom.options.map((o) => [o.id, o.label]));
   const describe = (r: Row) => ({
     ...r,
     categoryLabel: CATEGORY_LABELS[r.category],
     when: faNumericDate(r.createdAt),
     whenFull: faFullDateTime(r.createdAt),
     lastOrderLabels: r.lastOrder.map((id) => lastOrderLabels.get(id) ?? id),
-    paymentLabel: r.paymentFit ? (paymentLabels.get(r.paymentFit) ?? r.paymentFit) : null,
+    heardFromLabel: r.heardFrom ? (heardLabels.get(r.heardFrom) ?? r.heardFrom) : null,
     themeLabels: r.themes.map((id) => themeLabels.get(id) ?? id),
     statusLabel: survey.ui.followupStatus[r.followupStatus as keyof typeof survey.ui.followupStatus] ?? r.followupStatus,
     channel: survey.channels[r.src] ?? r.src,
@@ -195,22 +180,6 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
   const fullLabel = new Map(survey.ratings.items.map((i) => [i.key, i.label]));
   const factors = factorStats(rows, (k) => shortLabel.get(k) ?? k);
   const matrix = importancePerformance(factors);
-  const paymentIds = survey.paymentFit.options.map((o) => o.id);
-  // Drawn worst first, so «بیشتر انعطاف لازم داره» sits on the right like the detractors in the NPS bar (D140).
-  const paymentOrder = [...survey.paymentFit.options].reverse();
-  const payment = (keyOf: (r: Row) => string | null, labelOf?: (k: string) => string, order?: readonly string[]) =>
-    shareBreakdown(rows, (r) => r.paymentFit, paymentIds, keyOf, labelOf, order).map((g) => ({
-      ...g,
-      // Widths of the 100% bar; labels only where the segment is wide enough to hold one.
-      segments: paymentOrder.map((o) => ({
-        id: o.id,
-        label: o.label,
-        count: g.counts[o.id] ?? 0,
-        share: g.shares[o.id] ?? 0,
-        color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive,
-        ink: PAYMENT_INK[o.id] ?? CHART_COLORS.text,
-      })),
-    }));
   const products = requestedProducts(rows, config.productStopwords);
   const funnelEvents = filterEvents(events, filters);
 
@@ -270,12 +239,7 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
       priorities: priorities(matrix.points),
     },
     shipping: shippingAnalysis(rows, survey.lastOrder.options),
-    payment: {
-      options: paymentOrder.map((o) => ({ ...o, color: PAYMENT_COLORS[o.id] ?? CHART_COLORS.passive })),
-      byTier: payment((r) => r.tier, (k) => `سطح ${k}`, TIERS),
-      // The «همه» row is already the first row of the tier breakdown.
-      byType: payment((r) => r.customerType).slice(1),
-    },
+    heardFrom: heardFromAnalysis(rows, survey.heardFrom.options),
     products: {
       ...products,
       max: products.products[0]?.count ?? 0,

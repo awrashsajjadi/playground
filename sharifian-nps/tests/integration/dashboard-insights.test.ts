@@ -49,7 +49,7 @@ describe('KPI cards (spec §6 row 1)', () => {
     const ratings = t.db
       .prepare(`SELECT v FROM (
         SELECT r_quality v FROM responses UNION ALL SELECT r_consistency FROM responses UNION ALL
-        SELECT r_ordering FROM responses UNION ALL SELECT r_sales_team FROM responses UNION ALL SELECT r_price FROM responses
+        SELECT r_ordering FROM responses UNION ALL SELECT r_sales_team FROM responses UNION ALL SELECT r_packaging FROM responses
       ) WHERE v IS NOT NULL`)
       .all() as { v: number }[];
     const csat = ratings.reduce((a, r) => a + r.v, 0) / ratings.length;
@@ -83,7 +83,7 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
   const R = {
     r_consistency: [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4],
     r_quality: [3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5],
-    r_price: [2, 1, 3, 2, 1, 3, 2, 1, 3, 2, 1, 3],
+    r_packaging: [2, 1, 3, 2, 1, 3, 2, 1, 3, 2, 1, 3],
     r_ordering: [5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4],
     r_sales_team: Array.from({ length: 12 }, () => 3),
   };
@@ -91,7 +91,7 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
     for (let k = 0; k < times; k++) {
       for (let i = 0; i < NPS.length; i++) {
         await respond({
-          nps: NPS[i], r_quality: R.r_quality[i], r_consistency: R.r_consistency[i], r_price: R.r_price[i],
+          nps: NPS[i], r_quality: R.r_quality[i], r_consistency: R.r_consistency[i], r_packaging: R.r_packaging[i],
           r_ordering: R.r_ordering[i], r_sales_team: R.r_sales_team[i],
         });
       }
@@ -108,7 +108,7 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
     const m = section(await get('/admin/dashboard'), 'matrix');
     expect(row(m, 'یکدستی کیفیت')).toContain('<td>اولویت فوری</td>');
     expect(row(m, 'کیفیت محصول')).toContain('<td>نقطه‌ی قوت؛ حفظش کن</td>');
-    expect(row(m, 'قیمت به کیفیت')).toContain('<td>فعلاً در اولویت نیست</td>');
+    expect(row(m, 'کیفیت بسته‌بندی')).toContain('<td>فعلاً در اولویت نیست</td>');
     expect(row(m, 'راحتی سفارش')).toContain('<td>احتمالاً بیش‌ازحد سرمایه‌گذاری شده</td>');
     expect(m).not.toContain('<th scope="row">پاسخگویی فروش</th>');
     expect(m).toContain('بیرون از ماتریس: پاسخگویی فروش');
@@ -128,10 +128,10 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
     await seedFactors();
     const order = (html: string) => [...html.split('<ol class="priorities">')[1]!.split('</ol>')[0]!.matchAll(/<strong>(.*?)<\/strong>/g)].map((x) => x[1]);
     // consistency 1 + 2 = 3, price 3 + 1 = 4, quality 2 + 3 = 5, ordering 4 + 4 = 8.
-    expect(order(await get('/admin/dashboard'))).toEqual(['یکدستی کیفیت', 'قیمت به کیفیت', 'کیفیت محصول']);
+    expect(order(await get('/admin/dashboard'))).toEqual(['یکدستی کیفیت', 'کیفیت بسته‌بندی', 'کیفیت محصول']);
     const report = await get('/admin/report');
     expect(report).toContain('<h2>۳ عامل «اولویت فوری»</h2>');
-    expect(order(report)).toEqual(['یکدستی کیفیت', 'قیمت به کیفیت', 'کیفیت محصول']);
+    expect(order(report)).toEqual(['یکدستی کیفیت', 'کیفیت بسته‌بندی', 'کیفیت محصول']);
     expect(report).toContain('class="ipa-plot"');
   });
 
@@ -162,7 +162,7 @@ describe('factors and the importance–performance matrix (spec §6.6–6.7)', (
   });
 });
 
-describe('shipping and payment (spec §6.8–6.9)', () => {
+describe('shipping and source (spec §6.8, D157)', () => {
   it('question 8: distribution over who answered and the NPS of each group (D110)', async () => {
     await respond({ nps: 10, last_order: ['on_time_ok'] });
     await respond({ nps: 9, last_order: ['on_time_ok'] });
@@ -182,29 +182,18 @@ describe('shipping and payment (spec §6.8–6.9)', () => {
     expect(html).toContain(`<strong class="kpi-value">${faPercent(0.5)}</strong><span class="kpi-sub">${faNumber(2)} از ${faNumber(4)} پاسخ به سؤال ۸</span>`);
   });
 
-  it('question 9: 100% shares per tier and per customer type, unknown last, small groups faded', async () => {
-    const add = t.db.prepare('INSERT INTO customers (mobile, name, city, customer_type, value_tier, imported_at) VALUES (?, ?, ?, ?, ?, ?)');
-    add.run('09350000001', 'الف', 'تهران', 'عطاری', 'A', 'x');
-    add.run('09350000002', 'ب', 'تهران', 'عطاری', 'A', 'x');
-    add.run('09350000003', 'پ', 'تهران', 'عطاری', 'A', 'x');
-    add.run('09350000004', 'ت', 'تهران', 'سوپرمارکت', 'B', 'x');
-    await respond({ nps: 9, mobile: '09350000001', payment_fit: 'full' });
-    await respond({ nps: 9, mobile: '09350000002', payment_fit: 'full' });
-    await respond({ nps: 4, mobile: '09350000003', payment_fit: 'needs_flex' });
-    await respond({ nps: 7, mobile: '09350000004', payment_fit: 'partial' });
-    await respond({ nps: 7, payment_fit: 'partial' }); // not in the customer list
-    await respond({ nps: 8 }); // skipped question 9
-    const p = flat(section(await get('/admin/dashboard'), 'payment'));
-    const labels = [...p.matchAll(/<span class="s-label">(.*?) <small>n = (.*?)<\/small>/g)].map((x) => `${x[1]} ${x[2]}`);
-    expect(labels).toEqual([
-      `همه ${faNumber(5)}`, `سطح A ${faNumber(3)}`, `سطح B ${faNumber(1)}`, `نامشخص ${faNumber(1)}`,
-      `عطاری ${faNumber(3)}`, `سوپرمارکت ${faNumber(1)}`, `نامشخص ${faNumber(1)}`,
-    ]);
-    // Worst first, so it sits on the right like the detractors in the NPS bar (D140).
-    expect(p).toContain(`aria-label="سطح A: بیشتر انعطاف لازم داره ${faPercent(1 / 3)}، تا حدی ${faPercent(0)}، کاملاً ${faPercent(2 / 3)}"`);
-    expect(p).toContain('<div class="stack-row low"> <span class="s-label">سطح A');
-    // The legend follows the same order.
-    expect(p.indexOf('بیشتر انعطاف لازم داره</li>')).toBeLessThan(p.indexOf('کاملاً</li>'));
+  it('«از کجا با ما آشنا شدید؟»: distribution over who answered and the NPS of each source (D157)', async () => {
+    await respond({ nps: 10, heard_from: 'friends' });
+    await respond({ nps: 9, heard_from: 'friends' });
+    await respond({ nps: 3, heard_from: 'google' });
+    await respond({ nps: 8, heard_from: 'instagram' });
+    await respond({ nps: 7 }); // skipped the question
+    const h = flat(section(await get('/admin/dashboard'), 'heard-from'));
+    expect(h).toContain(`— ${faNumber(4)} جواب`);
+    expect(h).toContain(`<span class="hb-label">دوستان</span><span class="hb-track" aria-hidden="true"><span class="hb-fill" style="width:50.0%"></span></span><span class="hb-value">${faNumber(2)} <small>(${faPercent(0.5)})</small>`);
+    const groupRow = (label: string) => new RegExp(`<th scope="row">${label}<span class="low-note">.*?</tr>`).exec(h)?.[0] ?? '';
+    expect(groupRow('دوستان')).toContain('<bdi dir="ltr">+۱۰۰</bdi>');
+    expect(groupRow('گوگل')).toContain('<bdi dir="ltr">−۱۰۰</bdi>');
   });
 });
 
@@ -258,10 +247,10 @@ describe('funnel drop-outs (spec §6.5, D106)', () => {
     const ev = t.db.prepare('INSERT INTO events (session_id, type, nps, src, created_at) VALUES (?, ?, ?, ?, ?)');
     const at = new Date(t.now()).toISOString();
     for (const [session, steps, nps] of [
-      ['s1', ['view', 'nps_selected'], 3],
-      ['s2', ['view', 'nps_selected', 'page2_done'], 8],
-      ['s3', ['view', 'nps_selected', 'page2_done', 'page3_done'], 10],
-      ['s4', ['view', 'nps_selected', 'page2_done', 'page3_done', 'submitted'], 9],
+      ['s1', ['view', 'started', 'page2_done', 'nps_selected'], 3],
+      ['s2', ['view', 'started', 'page2_done', 'nps_selected', 'page3_done'], 8],
+      ['s3', ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done'], 10],
+      ['s4', ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done', 'submitted'], 9],
       ['s5', ['view'], null],
     ] as const) {
       for (const type of steps) ev.run(session, type, type === 'nps_selected' ? nps : null, 'sms', at);
@@ -269,8 +258,8 @@ describe('funnel drop-outs (spec §6.5, D106)', () => {
     const f = flat(section(await get('/admin/dashboard'), 'funnel'));
     expect(f).toContain(`${faNumber(3)} نفر امتیاز دادند ولی ثبت نکردند. میانگین امتیازشان <strong>${faNumber(7, 1)}</strong> از ۱۰ است و NPS آن‌ها <strong><bdi dir="ltr">۰</bdi></strong>`);
     expect(f).toContain(`<th scope="row">فقط امتیاز داد</th><td class="num">${faNumber(1)}</td><td class="num">${faNumber(3, 1)}</td>`);
-    expect(f).toContain(`<th scope="row">تا صفحه‌ی ۲</th><td class="num">${faNumber(1)}</td><td class="num">${faNumber(8, 1)}</td>`);
-    expect(f).toContain(`<th scope="row">تا صفحه‌ی ۳</th><td class="num">${faNumber(1)}</td><td class="num">${faNumber(10, 1)}</td>`);
+    expect(f).toContain(`<th scope="row">تا صفحه‌ی ۳</th><td class="num">${faNumber(1)}</td><td class="num">${faNumber(8, 1)}</td>`);
+    expect(f).toContain(`<th scope="row">تا صفحه‌ی ۴</th><td class="num">${faNumber(1)}</td><td class="num">${faNumber(10, 1)}</td>`);
   });
 });
 
@@ -278,7 +267,7 @@ describe('every section with demo data, and with none', () => {
   it('renders all 15 sections from demo data', async () => {
     seedDemo(t.db, t.config, { now: t.now() });
     const html = await get('/admin/dashboard');
-    for (const id of ['campaign', 'funnel', 'why', 'factors', 'matrix', 'shipping', 'payment', 'segments', 'voice', 'themes', 'products', 'comments', 'followups', 'calls']) {
+    for (const id of ['campaign', 'funnel', 'why', 'factors', 'matrix', 'shipping', 'heard-from', 'segments', 'voice', 'themes', 'products', 'comments', 'followups', 'calls']) {
       expect(html, id).toContain(`id="${id}"`);
     }
     expect(section(html, 'matrix')).toContain('class="ipa-plot"');

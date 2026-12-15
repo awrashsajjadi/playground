@@ -23,7 +23,7 @@ interface FormRender {
 }
 
 /** Events the browser may send; `submitted` is written by the server itself. */
-const CLIENT_EVENTS: readonly EventType[] = ['view', 'nps_selected', 'page2_done', 'page3_done'];
+const CLIENT_EVENTS: readonly EventType[] = ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done'];
 
 export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config } = ctx;
@@ -61,7 +61,7 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   const renderForm = (reply: FastifyReply, form: FormRender) => {
     const errors = form.errors ?? {};
     const pages = (Object.keys(errors) as FieldName[]).map((f) => FIELD_PAGE[f]);
-    const startPage = pages.length ? Math.min(...pages) : form.formError ? 4 : 1;
+    const startPage = pages.length ? Math.min(...pages) : form.formError ? 5 : 1;
     return reply
       .code(form.status ?? 200)
       .header('cache-control', 'no-store')

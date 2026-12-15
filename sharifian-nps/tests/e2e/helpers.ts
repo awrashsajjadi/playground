@@ -29,13 +29,23 @@ export async function waitPastMinimumFillTime(page: Page): Promise<void> {
   await page.waitForTimeout(5100);
 }
 
-/** The page (1–4) currently shown. */
+/** The page (1–5; 1 is the welcome) currently shown. */
 export const step = (page: Page, n: number) => page.locator(`.step[data-step="${n}"]`);
 
 export async function expectPage(page: Page, n: number): Promise<void> {
   await expect(step(page, n)).toBeVisible();
-  for (const other of [1, 2, 3, 4].filter((x) => x !== n)) await expect(step(page, other)).toBeHidden();
-  await expect(page.locator('#page-count')).toHaveText(`${'۰۱۲۳۴'[n]} از ۴`);
+  for (const other of [1, 2, 3, 4, 5].filter((x) => x !== n)) await expect(step(page, other)).toBeHidden();
+  // The welcome page shows no count; the 4 question pages read «۱ از ۴» … «۴ از ۴».
+  await expect(page.locator('#page-count')).toHaveText(n === 1 ? '' : `${'۰۱۲۳۴'[n - 1]} از ۴`);
+}
+
+/** From the welcome page: «شروع», then past the 1–5 ratings to the score page (page 3). */
+export async function toScorePage(page: Page): Promise<void> {
+  await expectPage(page, 1);
+  await nextPage(page);
+  await expectPage(page, 2);
+  await nextPage(page);
+  await expectPage(page, 3);
 }
 
 export async function pickScore(page: Page, score: number): Promise<void> {

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LAST_ORDER_IDS, PAYMENT_FIT_IDS, RATING_KEYS, type OptionDef, type RatingKey } from './core/answers.ts';
+import { HEARD_FROM_IDS, LAST_ORDER_IDS, RATING_KEYS, type OptionDef, type RatingKey } from './core/answers.ts';
 import { tehranDayKey } from './core/date.ts';
 import type { FollowupQuestion } from './core/followup.ts';
 import type { ThemeDef } from './core/themes.ts';
@@ -16,7 +16,7 @@ export const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export interface SurveyConfig {
   brand: { name: string; shopUrl: string };
   meta: { title: string; description: string };
-  /** One or two short lines above question 1. */
+  /** One to four short lines on the welcome page, under the logo. */
   intro: string[];
   nps: { question: string; lowLabel: string; highLabel: string };
   /** Question 2: its title depends on the score. */
@@ -24,7 +24,7 @@ export interface SurveyConfig {
   /** `short`: the factor's name on the dashboard and report (optional; falls back to the label). */
   ratings: { title: string; hint: string; items: { key: RatingKey; label: string; short?: string }[] };
   lastOrder: { question: string; options: OptionDef[] };
-  paymentFit: { question: string; options: OptionDef[] };
+  heardFrom: { question: string; options: OptionDef[] };
   missingProduct: { question: string; placeholder: string; maxLength: number };
   freeComment: { question: string; placeholder: string; rows: number; maxLength: number };
   mobile: { question: string; error: string; contactOk: string; privacy: string; submit: string };
@@ -38,6 +38,7 @@ export interface SurveyConfig {
   /** Texts the spec does not give (buttons, errors, page titles); written in the same tone, editable. */
   ui: {
     progress: string;
+    start: string;
     next: string;
     prev: string;
     submitting: string;
@@ -85,11 +86,11 @@ const REQUIRED_TEXTS = [
   'brand.name', 'brand.shopUrl', 'meta.title', 'meta.description',
   'nps.question', 'nps.lowLabel', 'nps.highLabel',
   'reason.titles.promoter', 'reason.titles.passive', 'reason.titles.detractor',
-  'ratings.title', 'ratings.hint', 'lastOrder.question', 'paymentFit.question',
+  'ratings.title', 'ratings.hint', 'lastOrder.question', 'heardFrom.question',
   'missingProduct.question', 'missingProduct.placeholder', 'freeComment.question', 'freeComment.placeholder',
   'mobile.question', 'mobile.error', 'mobile.contactOk', 'mobile.privacy', 'mobile.submit',
   'thanks.title', 'thanks.text', 'thanks.shopButton', 'states.notOpen', 'states.closed', 'states.duplicate',
-  'ui.progress', 'ui.next', 'ui.prev', 'ui.submitting', 'ui.mobilePlaceholder', 'ui.reasonFallbackTitle',
+  'ui.progress', 'ui.start', 'ui.next', 'ui.prev', 'ui.submitting', 'ui.mobilePlaceholder', 'ui.reasonFallbackTitle',
   'ui.testBanner',
   'ui.states.notOpenTitle', 'ui.states.closedTitle', 'ui.states.duplicateTitle', 'ui.states.errorTitle', 'ui.states.notFound',
   'ui.errors.nps', 'ui.errors.tooLong', 'ui.errors.lastOrderOk', 'ui.errors.lastOrderDelay', 'ui.errors.tooFast',
@@ -213,7 +214,7 @@ export function validateSurveyConfig(raw: unknown, errors: string[], file = 'sur
     }
   }
   checkOptions(raw, 'lastOrder.options', LAST_ORDER_IDS, errors, file);
-  checkOptions(raw, 'paymentFit.options', PAYMENT_FIT_IDS, errors, file);
+  checkOptions(raw, 'heardFrom.options', HEARD_FROM_IDS, errors, file);
   checkFollowupQuestions(raw, errors, file);
   const channels = (raw as { channels?: unknown }).channels;
   if (!isStringMap(channels) || !('direct' in channels)) {

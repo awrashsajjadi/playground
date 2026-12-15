@@ -42,7 +42,7 @@ const stat = (key: FactorStat['key'], mean: number, importance: number | null, n
 describe('matrixView', () => {
   it('nothing to draw without plotted factors', () => {
     expect(matrixView(importancePerformance([]))).toBeNull();
-    expect(matrixView(importancePerformance([stat('r_price', 3, null)]))).toBeNull();
+    expect(matrixView(importancePerformance([stat('r_packaging', 3, null)]))).toBeNull();
   });
 
   it('RTL positions: low performance on the right, high importance on top; midlines at the means', () => {
@@ -64,16 +64,16 @@ describe('matrixView', () => {
 
   it('a label never leaves the plot: a factor at the left edge gets its label on the right of the dot', () => {
     // A mean of 5 is the end of the scale, so padding cannot move it off the edge.
-    const v = matrixView(importancePerformance([stat('r_quality', 5, 0.5), stat('r_price', 3, 0.3)]))!;
+    const v = matrixView(importancePerformance([stat('r_quality', 5, 0.5), stat('r_packaging', 3, 0.3)]))!;
     const best = v.points.find((p) => p.key === 'r_quality')!;
     expect(best.right).toBe(100);
     expect(best.side).toBe('right');
-    expect(v.points.find((p) => p.key === 'r_price')!.side).toBe('left');
+    expect(v.points.find((p) => p.key === 'r_packaging')!.side).toBe('left');
   });
 
   it('labels of nearby factors do not overlap: the second one moves to another side', () => {
     const v = matrixView(
-      importancePerformance([stat('r_quality', 3.6, 0.6), stat('r_consistency', 3.62, 0.59), stat('r_price', 3.0, 0.1), stat('r_ordering', 4.4, 0.2)]),
+      importancePerformance([stat('r_quality', 3.6, 0.6), stat('r_consistency', 3.62, 0.59), stat('r_packaging', 3.0, 0.1), stat('r_ordering', 4.4, 0.2)]),
     )!;
     const a = v.points.find((p) => p.key === 'r_quality')!;
     const b = v.points.find((p) => p.key === 'r_consistency')!;

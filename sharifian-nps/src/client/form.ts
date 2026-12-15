@@ -1,5 +1,6 @@
-// Survey form enhancement: 4 pages, question 2 under the score with a title that follows it, 1–5 ratings that a
-// second tap clears, question-8 chips that exclude each other, draft, funnel events and a JSON submit.
+// Survey form enhancement: a welcome page and 4 question pages (D157), question 2 under the score with a title that
+// follows it, 1–5 ratings that a second tap clears, question-8 chips that exclude each other, draft, funnel events
+// and a JSON submit.
 // Without this script the server-rendered single-page form still works (classic POST).
 import { faDigits } from '../core/fa.ts';
 import { normalizeMobile } from '../core/mobile.ts';
@@ -23,17 +24,19 @@ interface Draft {
   reason: string;
   ratings: Record<string, string | null>;
   lastOrder: string[];
-  paymentFit: string | null;
+  heardFrom: string | null;
   missingProduct: string;
   freeComment: string;
   contactOk: boolean;
 }
 
-const PAGES = 4;
-const DRAFT_KEY = 'sharifian-nps-draft-v2';
+/** Page 1 is the welcome; the progress counts the 4 question pages after it. */
+const PAGES = 5;
+const NPS_PAGE = 3;
+const DRAFT_KEY = 'sharifian-nps-draft-v3';
 /** The page each server-side field error belongs to (mirrors FIELD_PAGE in services/submit.ts). */
 const FIELD_PAGE: Record<string, number> = {
-  nps: 1, reason: 1, ratings: 2, last_order: 3, payment_fit: 3, missing_product: 3, free_comment: 4, mobile: 4,
+  ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
 };
 
 function readDraft(): Draft | null {
@@ -133,7 +136,7 @@ function init(): void {
       reason: reason?.value ?? '',
       ratings,
       lastOrder: lastOrder(),
-      paymentFit: radioValue('payment_fit'),
+      heardFrom: radioValue('heard_from'),
       missingProduct: missing?.value ?? '',
       freeComment: free?.value ?? '',
       contactOk: !!consent?.checked,
@@ -149,7 +152,7 @@ function init(): void {
     if (el) el.hidden = true;
   };
 
-  // Question 2 sits under the score on page 1 and appears once a score is chosen; its title follows the score.
+  // Question 2 sits under the score on page 3 and appears once a score is chosen; its title follows the score.
   const updateReason = () => {
     const s = nps();
     if (title2) {
@@ -170,8 +173,12 @@ function init(): void {
   const go = (n: number, focus = true) => {
     current = Math.max(1, Math.min(PAGES, n));
     for (const step of steps) step.classList.toggle('is-active', Number(step.getAttribute('data-step')) === current);
-    if (bar) bar.style.width = `${(current / PAGES) * 100}%`;
-    if (pageCount) pageCount.textContent = cfg.progress.replace('{current}', faDigits(current)).replace('{total}', faDigits(PAGES));
+    document.documentElement.classList.toggle('on-welcome', current === 1);
+    if (bar) bar.style.width = `${((current - 1) / (PAGES - 1)) * 100}%`;
+    if (pageCount) {
+      pageCount.textContent =
+        current === 1 ? '' : cfg.progress.replace('{current}', faDigits(current - 1)).replace('{total}', faDigits(PAGES - 1));
+    }
     save();
     if (focus) {
       window.scrollTo(0, 0);
@@ -180,13 +187,15 @@ function init(): void {
   };
 
   const next = () => {
-    if (current === 1 && nps() === null) {
+    if (current === NPS_PAGE && nps() === null) {
       show(errorOf('nps'), cfg.errors.nps);
       $<HTMLInputElement>('input[name="nps"]')?.focus();
       return;
     }
+    if (current === 1) track('started');
     if (current === 2) track('page2_done');
     if (current === 3) track('page3_done');
+    if (current === 4) track('page4_done');
     go(current + 1);
   };
 
@@ -201,11 +210,11 @@ function init(): void {
       if (value) setChecked(key, value);
     }
     for (const id of draft.lastOrder || []) setChecked('last_order', id);
-    if (draft.paymentFit) setChecked('payment_fit', draft.paymentFit);
+    if (draft.heardFrom) setChecked('heard_from', draft.heardFrom);
     if (missing && draft.missingProduct) missing.value = draft.missingProduct;
     if (free && draft.freeComment) free.value = draft.freeComment;
     if (consent) consent.checked = !!draft.contactOk;
-    go(draft.nps === null ? 1 : Math.min(draft.page || 1, PAGES), false);
+    go(Math.min(draft.page || 1, draft.nps === null ? NPS_PAGE : PAGES), false);
   } else {
     go(serverPage, false);
   }
@@ -214,7 +223,7 @@ function init(): void {
   counter(free, cfg.limits.free_comment);
   track('view');
 
-  // Ratings and question 9: a second tap on the chosen option clears it (radios cannot do that natively).
+  // Ratings and «از کجا با ما آشنا شدید؟»: a second tap on the chosen option clears it (radios cannot do that natively).
   let pressed: { input: HTMLInputElement; was: boolean } | null = null;
   const remember = (event: Event) => {
     const target = event.target as HTMLElement;
@@ -262,7 +271,7 @@ function init(): void {
 
   form.addEventListener('keydown', (event) => {
     const target = event.target as HTMLInputElement;
-    // Keyboard equivalent of the second tap: Delete or Backspace clears a rating / question 9.
+    // Keyboard equivalent of the second tap: Delete or Backspace clears a rating or the source answer.
     if ((event.key === 'Delete' || event.key === 'Backspace') && target.type === 'radio' && target.hasAttribute('data-clearable')) {
       event.preventDefault();
       target.checked = false;
@@ -306,7 +315,7 @@ function init(): void {
 
     const s = nps();
     if (s === null) {
-      go(1);
+      go(NPS_PAGE);
       show(errorOf('nps'), cfg.errors.nps);
       return;
     }
@@ -326,7 +335,7 @@ function init(): void {
       nps: s,
       reason: reason?.value ?? '',
       last_order: lastOrder(),
-      payment_fit: radioValue('payment_fit'),
+      heard_from: radioValue('heard_from'),
       missing_product: missing?.value ?? '',
       free_comment: free?.value ?? '',
       mobile: normalized,

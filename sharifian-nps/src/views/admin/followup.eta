@@ -20,7 +20,7 @@
 <div><dt>دلیل امتیاز</dt><dd><%= r.reason || '—' %></dd></div>
 <% for (const x of r.ratings) { %><div><dt><%= x.label %></dt><dd><%= x.value === null ? '—' : h.fa(x.value) + ' از ۵' %></dd></div>
 <% } %><div><dt><%= s.lastOrder.question %></dt><dd><%= r.lastOrder.join('، ') || '—' %></dd></div>
-<div><dt><%= s.paymentFit.question %></dt><dd><%= r.paymentFit || '—' %></dd></div>
+<div><dt><%= s.heardFrom.question %></dt><dd><%= r.heardFrom || '—' %></dd></div>
 <div><dt>محصول درخواستی</dt><dd><%= r.missingProduct || '—' %></dd></div>
 <div><dt>حرف آخر</dt><dd><%= r.freeComment || '—' %></dd></div>
 </dl>

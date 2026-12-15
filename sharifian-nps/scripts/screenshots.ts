@@ -35,7 +35,7 @@ interface Flow {
   reason: string;
   ratings: Record<string, number>;
   lastOrder: string[];
-  paymentFit: string;
+  heardFrom: string;
   missingProduct: string;
   freeComment: string;
   mobile: string;
@@ -49,7 +49,7 @@ const FLOWS: Flow[] = [
     reason: 'ارسال گاهی دیر می‌رسه؛ اگه زمان تحویل دقیق‌تر بشه ۱۰ می‌دم.',
     ratings: { r_quality: 4, r_consistency: 4, r_ordering: 3, r_sales_team: 5 }, // price left empty: every rating is optional
     lastOrder: ['bit_late', 'damaged_incomplete'],
-    paymentFit: 'partial',
+    heardFrom: 'google',
     missingProduct: 'زرشک پفکی بسته‌ی یک کیلویی',
     freeComment: 'کارتن‌ها رو محکم‌تر ببندید، دو تا بسته پاره رسید.',
     mobile: '0935-765-4321',
@@ -59,9 +59,9 @@ const FLOWS: Flow[] = [
     options: iphone12,
     nps: 9,
     reason: 'کیفیت زعفران و ادویه‌ها همیشه یکسانه.',
-    ratings: { r_quality: 5, r_consistency: 5, r_ordering: 4, r_sales_team: 4, r_price: 3 },
+    ratings: { r_quality: 5, r_consistency: 5, r_ordering: 4, r_sales_team: 4, r_packaging: 3 },
     lastOrder: ['on_time_ok'],
-    paymentFit: 'full',
+    heardFrom: 'instagram',
     missingProduct: '',
     freeComment: '',
     mobile: '۰۹۱۲ ۱۲۳ ۴۵۶۷', // Persian digits and spaces are normalised by the server
@@ -96,28 +96,29 @@ async function surveyFlow(browser: Browser, server: RunningServer, f: Flow) {
   const loadedAt = Date.now();
   const formBytes = bytes; // the form page as first loaded: HTML, CSS, JS, fonts, logo
   const [scrollWidth, innerWidth] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-  await shot(page, `01-page1-${f.device}`, true);
-
-  await page.click(`label[for="nps-${f.nps}"]`);
-  await page.waitForSelector('#reason-block', { state: 'visible' });
-  await page.fill('#reason', f.reason);
-  await shot(page, `02-page1-reason-${f.device}`, true);
+  await shot(page, `01-page1-welcome-${f.device}`, true);
 
   await nextPage(page, 2);
   for (const [key, n] of Object.entries(f.ratings)) await page.click(`label[for="${key}-${n}"]`);
-  await shot(page, `03-page2-${f.device}`, true);
+  await shot(page, `02-page2-${f.device}`, true);
 
   await nextPage(page, 3);
-  for (const id of f.lastOrder) await page.click(`label[for="lo-${id}"]`);
-  await page.click(`label[for="pf-${f.paymentFit}"]`);
-  if (f.missingProduct) await page.fill('#missing_product', f.missingProduct);
-  await shot(page, `04-page3-${f.device}`, true);
+  await page.click(`label[for="nps-${f.nps}"]`);
+  await page.waitForSelector('#reason-block', { state: 'visible' });
+  await page.fill('#reason', f.reason);
+  await shot(page, `03-page3-reason-${f.device}`, true);
 
   await nextPage(page, 4);
+  for (const id of f.lastOrder) await page.click(`label[for="lo-${id}"]`);
+  await page.click(`label[for="hf-${f.heardFrom}"]`);
+  if (f.missingProduct) await page.fill('#missing_product', f.missingProduct);
+  await shot(page, `04-page4-${f.device}`, true);
+
+  await nextPage(page, 5);
   if (f.freeComment) await page.fill('#free_comment', f.freeComment);
   await page.fill('#mobile', f.mobile);
   await page.check('#consent input');
-  await shot(page, `05-page4-${f.device}`, true);
+  await shot(page, `05-page5-${f.device}`, true);
 
   // The server rejects submissions made within 5 s of rendering the form (anti-spam).
   await page.waitForTimeout(Math.max(0, loadedAt + 5300 - Date.now()));
@@ -144,7 +145,7 @@ function callPageId(server: RunningServer): number {
       .prepare(
         `SELECT r.id FROM responses r JOIN customers c ON c.id = r.customer_id
          WHERE r.category = 'detractor' AND c.value_tier = 'A' AND r.followup_status = 'todo'
-           AND r.reason IS NOT NULL AND r.last_order IS NOT NULL AND r.r_quality IS NOT NULL AND r.payment_fit IS NOT NULL
+           AND r.reason IS NOT NULL AND r.last_order IS NOT NULL AND r.r_quality IS NOT NULL AND r.heard_from IS NOT NULL
          ORDER BY r.id LIMIT 1`,
       )
       .get() as { id: number } | undefined) ??

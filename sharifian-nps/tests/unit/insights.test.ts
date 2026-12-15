@@ -4,7 +4,7 @@ import type { EventLite } from '../../src/core/analytics.ts';
 import type { FollowupQuestion } from '../../src/core/followup.ts';
 import {
   callSummary, countTexts, csat, dropouts, factorStats, importancePerformance, MATRIX_MIN_N, pearson, priorities,
-  productKey, quadrant, ranks, requestedProducts, shareBreakdown, shippingAnalysis, shippingProblemRate, spearman,
+  heardFromAnalysis, productKey, quadrant, ranks, requestedProducts, shippingAnalysis, shippingProblemRate, spearman,
   splitProducts, type FactorStat,
 } from '../../src/core/insights.ts';
 import { row } from '../fixtures/rows.ts';
@@ -74,26 +74,26 @@ const stat = (key: FactorStat['key'], mean: number | null, importance: number | 
 
 describe('factors and the matrix', () => {
   it('factorStats: n, mean, means per category and importance per factor', () => {
-    // r_consistency follows the score exactly; r_price is constant; r_ordering has only 4 answers.
+    // r_consistency follows the score exactly; r_packaging is constant; r_ordering has only 4 answers.
     const scores = [0, 2, 4, 6, 7, 8, 9, 10];
     const consistency = [1, 1, 2, 3, 3, 4, 5, 5];
     const rows = scores.map((nps, i) =>
       row(nps, {
         ratings: {
-          r_quality: null, r_consistency: consistency[i] ?? null, r_price: 3, r_sales_team: null,
+          r_quality: null, r_consistency: consistency[i] ?? null, r_packaging: 3, r_sales_team: null,
           r_ordering: i < 4 ? 2 : null,
         },
       }),
     );
     const stats = factorStats(rows, (k) => `label:${k}`);
     const by = Object.fromEntries(stats.map((s) => [s.key, s]));
-    expect(stats.map((s) => s.key)).toEqual(['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_price']);
+    expect(stats.map((s) => s.key)).toEqual(['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_packaging']);
     expect(by.r_consistency).toMatchObject({ label: 'label:r_consistency', n: 8, mean: 3 });
     expect(by.r_consistency!.importance).toBeGreaterThan(0.95);
     expect(by.r_consistency!.byCategory).toEqual({
       promoter: { n: 2, mean: 5 }, passive: { n: 2, mean: 3.5 }, detractor: { n: 4, mean: 1.75 },
     });
-    expect(by.r_price).toMatchObject({ n: 8, mean: 3, importance: null }); // no variation
+    expect(by.r_packaging).toMatchObject({ n: 8, mean: 3, importance: null }); // no variation
     expect(by.r_ordering).toMatchObject({ n: 4, mean: 2, importance: null }); // fewer than 5 pairs
     expect(by.r_quality).toMatchObject({ n: 0, mean: null, importance: null });
   });
@@ -101,19 +101,19 @@ describe('factors and the matrix', () => {
   it('midlines are the means of the plotted factors; factors without importance are listed apart', () => {
     const m = importancePerformance([
       stat('r_quality', 4.2, 0.6), stat('r_consistency', 3.1, 0.55), stat('r_ordering', 3.8, 0.1),
-      stat('r_sales_team', 2.5, 0.2), stat('r_price', null, null, 0),
+      stat('r_sales_team', 2.5, 0.2), stat('r_packaging', null, null, 0),
     ]);
     expect(m.midX).toBeCloseTo(3.4, 12);
     expect(m.midY).toBeCloseTo(0.3625, 12);
     expect(Object.fromEntries(m.points.map((p) => [p.key, p.quadrant]))).toEqual({
       r_quality: 'strength', r_consistency: 'urgent', r_ordering: 'overinvested', r_sales_team: 'deprioritise',
     });
-    expect(m.excluded.map((s) => s.key)).toEqual(['r_price']);
+    expect(m.excluded.map((s) => s.key)).toEqual(['r_packaging']);
     expect(m.lowSample).toBe(false);
   });
 
   it(`warns under ${MATRIX_MIN_N} pairs for any plotted factor`, () => {
-    expect(importancePerformance([stat('r_quality', 4, 0.5, 29), stat('r_price', 3, 0.2, 80)])).toMatchObject({ minN: 29, lowSample: true });
+    expect(importancePerformance([stat('r_quality', 4, 0.5, 29), stat('r_packaging', 3, 0.2, 80)])).toMatchObject({ minN: 29, lowSample: true });
     expect(importancePerformance([stat('r_quality', 4, 0.5, 30)])).toMatchObject({ minN: 30, lowSample: false });
     expect(importancePerformance([])).toMatchObject({ points: [], midX: null, midY: null, lowSample: true });
   });
@@ -131,8 +131,8 @@ describe('factors and the matrix', () => {
 describe('KPI cards', () => {
   it('CSAT is the mean of every rating given', () => {
     const rows = [
-      row(9, { ratings: { r_quality: 5, r_consistency: 4, r_ordering: null, r_sales_team: null, r_price: null } }),
-      row(3, { ratings: { r_quality: null, r_consistency: null, r_ordering: null, r_sales_team: null, r_price: 3 } }),
+      row(9, { ratings: { r_quality: 5, r_consistency: 4, r_ordering: null, r_sales_team: null, r_packaging: null } }),
+      row(3, { ratings: { r_quality: null, r_consistency: null, r_ordering: null, r_sales_team: null, r_packaging: 3 } }),
       row(7),
     ];
     expect(csat(rows)).toEqual({ mean: 4, ratings: 3, responses: 2 });
@@ -170,19 +170,24 @@ describe('shipping and payment', () => {
     expect(groups.on_time_ok).toBeUndefined(); // shown as «فقط سالم و به‌موقع» instead
   });
 
-  it('question 9: 100% shares per tier, everyone first, the given order, unknown last', () => {
-    const rows = [
-      row(9, { tier: 'B', paymentFit: 'full' }), row(9, { tier: 'A', paymentFit: 'full' }),
-      row(5, { tier: 'A', paymentFit: 'needs_flex' }), row(7, { tier: null, paymentFit: 'partial' }),
-      row(8, { tier: 'A' }), // skipped question 9
+  it('«از کجا با ما آشنا شدید؟»: counts and shares of who answered, and the NPS of each source (D157)', () => {
+    const options = [
+      { id: 'instagram', label: 'اینستاگرام' }, { id: 'google', label: 'گوگل' },
+      { id: 'friends', label: 'دوستان' }, { id: 'other', label: 'سایر' },
     ];
-    const ids = ['full', 'partial', 'needs_flex'];
-    const out = shareBreakdown(rows, (r) => r.paymentFit, ids, (r) => r.tier, (k) => `سطح ${k}`, ['A', 'B', 'C']);
-    expect(out.map((r) => [r.label, r.n])).toEqual([['همه', 4], ['سطح A', 2], ['سطح B', 1], ['نامشخص', 1]]);
-    expect(out[0]!.counts).toEqual({ full: 2, partial: 1, needs_flex: 1 });
-    expect(out[1]!.shares).toEqual({ full: 0.5, partial: 0, needs_flex: 0.5 });
-    expect(out.every((r) => Math.abs(Object.values(r.shares).reduce((a, b) => (a ?? 0) + (b ?? 0), 0)! - 1) < 1e-12)).toBe(true);
-    expect(out[1]!.lowSample).toBe(true);
+    const rows = [
+      row(10, { heardFrom: 'friends' }), row(9, { heardFrom: 'friends' }), row(3, { heardFrom: 'google' }),
+      row(8, { heardFrom: 'instagram' }), row(7), // skipped the question
+    ];
+    const out = heardFromAnalysis(rows, options);
+    expect(out.answered).toBe(4);
+    expect(out.distribution.map((o) => [o.id, o.count, o.share])).toEqual([
+      ['instagram', 1, 0.25], ['google', 1, 0.25], ['friends', 2, 0.5], ['other', 0, 0],
+    ]);
+    const groups = Object.fromEntries(out.groups.map((g) => [g.key, g]));
+    expect(groups.friends).toMatchObject({ n: 2, nps: 100 });
+    expect(groups.google).toMatchObject({ n: 1, nps: -100 });
+    expect(groups.other).toMatchObject({ n: 0, nps: null });
   });
 });
 
@@ -259,17 +264,17 @@ describe('funnel drop-outs (D106)', () => {
   it('the last score of sessions that chose one but never submitted, overall and by the last page finished', () => {
     const events = [
       ev('s1', 'view'), ev('s1', 'nps_selected', 3),
-      ev('s2', 'view'), ev('s2', 'nps_selected', 8), ev('s2', 'page2_done'),
-      ev('s3', 'nps_selected', 10), ev('s3', 'page2_done'), ev('s3', 'page3_done'),
-      ev('s4', 'nps_selected', 9), ev('s4', 'page2_done'), ev('s4', 'page3_done'), ev('s4', 'submitted'),
+      ev('s2', 'view'), ev('s2', 'nps_selected', 8), ev('s2', 'page3_done'),
+      ev('s3', 'nps_selected', 10), ev('s3', 'page3_done'), ev('s3', 'page4_done'),
+      ev('s4', 'nps_selected', 9), ev('s4', 'page3_done'), ev('s4', 'page4_done'), ev('s4', 'submitted'),
       ev('s5', 'view'),
     ];
     const d = dropouts(events);
     expect(d).toMatchObject({ n: 3, mean: 7, nps: 0 });
     expect(d.byStep).toEqual([
       { key: 'nps_selected', n: 1, mean: 3 },
-      { key: 'page2_done', n: 1, mean: 8 },
-      { key: 'page3_done', n: 1, mean: 10 },
+      { key: 'page3_done', n: 1, mean: 8 },
+      { key: 'page4_done', n: 1, mean: 10 },
     ]);
     expect(dropouts([])).toMatchObject({ n: 0, mean: null, nps: null });
   });

@@ -47,7 +47,7 @@ const FACTORS: Record<RatingKey, { base: number; loading: number }> = {
   r_consistency: { base: 3.5, loading: 0.95 },
   r_ordering: { base: 4.0, loading: 0.3 },
   r_sales_team: { base: 3.9, loading: 0.65 },
-  r_price: { base: 3.0, loading: 0.45 },
+  r_packaging: { base: 3.0, loading: 0.45 },
 };
 
 /** Question 2 answers. */
@@ -252,11 +252,11 @@ export function seedDemo(
     }
 
     const insertResponse = db.prepare(`INSERT INTO responses (mobile, customer_id, nps, category, reason,
-      r_quality, r_consistency, r_ordering, r_sales_team, r_price, last_order, payment_fit, missing_product, free_comment,
+      r_quality, r_consistency, r_ordering, r_sales_team, r_packaging, last_order, heard_from, missing_product, free_comment,
       contact_ok, src, rep, duration_ms, ip_hash, user_agent, created_at, followup_status, followup_note, followup_by,
       followup_at, followup_answers, theme_tags, featured, kind)
-      VALUES (@mobile, @customer_id, @nps, @category, @reason, @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_price,
-      @last_order, @payment_fit, @missing_product, @free_comment, @contact_ok, @src, @rep, @duration_ms, @ip_hash, @user_agent,
+      VALUES (@mobile, @customer_id, @nps, @category, @reason, @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_packaging,
+      @last_order, @heard_from, @missing_product, @free_comment, @contact_ok, @src, @rep, @duration_ms, @ip_hash, @user_agent,
       @created_at, @followup_status, @followup_note, @followup_by, @followup_at, @followup_answers, @theme_tags, 0, 'demo')`);
     const insertEvent = db.prepare('INSERT OR IGNORE INTO events (session_id, type, nps, src, created_at) VALUES (?, ?, ?, ?, ?)');
 
@@ -288,7 +288,7 @@ export function seedDemo(
       const ratings = Object.fromEntries(RATING_KEYS.map((k) => [k, null])) as Record<RatingKey, number | null>;
       let reason: string | null = null;
       let lastOrder: string[] = [];
-      let paymentFit: string | null = null;
+      let heardFrom: string | null = null;
       let missingProduct: string | null = null;
       let freeComment: string | null = null;
       if (!minimal) {
@@ -311,9 +311,10 @@ export function seedDemo(
           }
         }
         if (!chance(0.12)) {
-          const tier = customer?.tier ?? 'C';
-          const [full, partial, flex] = tier === 'A' ? [55, 30, 15] : tier === 'B' ? [40, 35, 25] : [28, 35, 37];
-          paymentFit = weighted<readonly [string, number]>([['full', full], ['partial', partial], ['needs_flex', flex + (z < -0.8 ? 15 : 0)]])[0];
+          // Friends bring the happiest customers; Google the least loyal.
+          heardFrom = weighted<readonly [string, number]>([
+            ['instagram', 34], ['google', 22 - 6 * z], ['friends', 28 + 8 * z], ['other', 14],
+          ])[0];
         }
         if (chance(0.28)) {
           missingProduct = chance(0.05)
@@ -370,7 +371,7 @@ export function seedDemo(
         reason,
         ...ratings,
         last_order: lastOrder.length ? JSON.stringify(lastOrder) : null,
-        payment_fit: paymentFit,
+        heard_from: heardFrom,
         missing_product: missingProduct,
         free_comment: freeComment,
         contact_ok: contactOk ? 1 : 0,
@@ -388,17 +389,19 @@ export function seedDemo(
         theme_tags: JSON.stringify(tagThemes(responseText(reason, freeComment), themes)),
       });
       const sid = `demo-r${i}`;
-      for (const type of ['view', 'nps_selected', 'page2_done', 'page3_done', 'submitted']) {
+      for (const type of ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done', 'submitted']) {
         events += insertEvent.run(sid, type, type === 'nps_selected' ? nps : null, src, createdAt).changes;
       }
     }
 
     // Visitors who left early, so the funnel shows real drop-off (with the score they had chosen, if any).
     const dropouts: [string[], number][] = [
-      [['view'], 120],
-      [['view', 'nps_selected'], 40],
-      [['view', 'nps_selected', 'page2_done'], 15],
-      [['view', 'nps_selected', 'page2_done', 'page3_done'], 8],
+      [['view'], 90],
+      [['view', 'started'], 30],
+      [['view', 'started', 'page2_done'], 15],
+      [['view', 'started', 'page2_done', 'nps_selected'], 25],
+      [['view', 'started', 'page2_done', 'nps_selected', 'page3_done'], 15],
+      [['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done'], 8],
     ];
     let n = 0;
     for (const [types, count] of dropouts) {

@@ -59,7 +59,7 @@ describe('demo data', () => {
     expect(count(t.db, 'SELECT COUNT(*) n FROM responses WHERE customer_id IS NULL')).toBe(15);
     // About 30% took the quick path (score + mobile only), spec §8.
     const quick = count(t.db, `SELECT COUNT(*) n FROM responses WHERE reason IS NULL AND free_comment IS NULL
-      AND missing_product IS NULL AND payment_fit IS NULL AND last_order IS NULL AND r_quality IS NULL AND r_price IS NULL`);
+      AND missing_product IS NULL AND heard_from IS NULL AND last_order IS NULL AND r_quality IS NULL AND r_packaging IS NULL`);
     expect(quick / 180).toBeGreaterThan(0.2);
     expect(quick / 180).toBeLessThan(0.4);
     expect(count(t.db, 'SELECT COUNT(*) n FROM responses WHERE reason IS NOT NULL OR free_comment IS NOT NULL')).toBeGreaterThan(70);
@@ -72,7 +72,7 @@ describe('demo data', () => {
     // Funnel: 180 finished + 183 who left early, the score kept for those who chose one.
     expect(count(t.db, "SELECT COUNT(DISTINCT session_id) n FROM events WHERE type = 'view'")).toBe(363);
     expect(count(t.db, "SELECT COUNT(*) n FROM events WHERE type = 'nps_selected' AND nps IS NULL")).toBe(0);
-    expect(count(t.db, "SELECT COUNT(*) n FROM events WHERE type = 'nps_selected'")).toBe(243);
+    expect(count(t.db, "SELECT COUNT(*) n FROM events WHERE type = 'nps_selected'")).toBe(228);
     expect(hasRealData(t.db)).toBe(false);
 
     // All demo responses fall inside the campaign window.
@@ -158,11 +158,11 @@ describe('GET /admin/dashboard', () => {
     for (const marker of [
       'class="segbar"', 'id="ch-hist"', 'id="ch-nps"', 'id="ch-daily"', 'عملکرد کانال‌ها', 'class="funnel"',
       'id="ch-themes"', 'NPS به تفکیک سگمنت', 'id="comments"', 'id="followups"', 'id="dash-data"',
-      'رد شدن از صفحه‌ی ۲', 'رد شدن از صفحه‌ی ۳', 'دلیل امتیاز:', 'حرف آخر:', 'ثبت تماس',
+      'زدن «شروع»', 'رد شدن از نمره‌ها', 'رد شدن از صفحه‌ی امتیاز', 'رد شدن از صفحه‌ی ۴', 'دلیل امتیاز:', 'حرف آخر:', 'ثبت تماس',
     ]) {
       expect(res.body, marker).toContain(marker);
     }
-    expect(res.body.match(/class="nps-table"/g)).toHaveLength(6); // channels + shipping groups + 4 segments
+    expect(res.body.match(/class="nps-table"/g)).toHaveLength(7); // channels + shipping groups + source groups + 4 segments
     expect(res.body).toContain('نمونه کم — قابل اتکا نیست');
     const data = JSON.parse(/<script type="application\/json" id="dash-data">(.*?)<\/script>/s.exec(res.body)![1]!);
     expect(data.histogram.counts.reduce((a: number, b: number) => a + b, 0)).toBe(180);
@@ -197,7 +197,7 @@ describe('follow-up call page (spec §5)', () => {
     t.db.prepare("INSERT INTO customers (mobile, name, company, city, value_tier, sales_rep, imported_at) VALUES ('09121234567', 'رضا', 'پخش رضا', 'اهواز', 'A', 'r03', 'x')").run();
     await respond({
       nps: 2, mobile: '09121234567', reason: 'دیر رسید و جنس کم بود', r_quality: 3, r_consistency: 2,
-      last_order: ['very_late', 'damaged_incomplete'], payment_fit: 'needs_flex', missing_product: 'هل سبز', free_comment: 'پیگیری کنید',
+      last_order: ['very_late', 'damaged_incomplete'], heard_from: 'friends', missing_product: 'هل سبز', free_comment: 'پیگیری کنید',
     });
     return (t.db.prepare('SELECT id FROM responses').get() as { id: number }).id;
   }
@@ -226,7 +226,7 @@ describe('follow-up call page (spec §5)', () => {
     const html = res.body;
     for (const text of [
       'ثبت تماس: رضا', 'href="tel:09121234567"', 'پخش رضا · اهواز', 'سطح A · r03', 'دیر رسید و جنس کم بود',
-      'خیلی دیر، ناقص یا آسیب‌دیده', 'بیشتر انعطاف لازم داره', 'هل سبز', 'پیگیری کنید', '۳ از ۵', '۲ از ۵',
+      'خیلی دیر، ناقص یا آسیب‌دیده', 'دوستان', 'هل سبز', 'پیگیری کنید', '۳ از ۵', '۲ از ۵',
       ...t.config.survey.followup.questions.map((q) => q.label),
       '<option value="called" selected>تماس گرفته شد</option>', 'href="/admin/dashboard?tier=A#fu-',
     ]) {

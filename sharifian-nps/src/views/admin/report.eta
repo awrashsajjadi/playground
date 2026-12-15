@@ -53,7 +53,7 @@
 
 <section class="r-grid">
 <div class="r-panel"><h2>ارسال (سؤال ۸) <small class="muted">— <%= h.faNumber(d.shipping.answered) %> جواب</small></h2><%~ include('./_hbars', { items: d.shipping.distribution, h }) %><%~ include('./_nps-table', { rows: d.shipping.groups, title: 'گروه', h }) %></div>
-<div class="r-panel"><h2>شرایط پرداخت (سؤال ۹)</h2><ul class="legend chart-legend"><% for (const o of d.payment.options) { %><li><i class="sw" style="background:<%= o.color %>"></i><%= o.label %></li><% } %></ul><%~ include('./_stack100', { rows: d.payment.byTier, h }) %></div>
+<div class="r-panel"><h2>از کجا با ما آشنا شدند <small class="muted">— <%= h.faNumber(d.heardFrom.answered) %> جواب</small></h2><%~ include('./_hbars', { items: d.heardFrom.distribution, h }) %></div>
 </section>
 
 <section class="r-grid">

@@ -19,7 +19,7 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
   const guard = requireAdmin(config.sessionSecret);
   const themeLabels = new Map(config.themes.map((t) => [t.id, t.label]));
   const lastOrderLabels = new Map(survey.lastOrder.options.map((o) => [o.id, o.label]));
-  const paymentLabels = new Map(survey.paymentFit.options.map((o) => [o.id, o.label]));
+  const heardLabels = new Map(survey.heardFrom.options.map((o) => [o.id, o.label]));
   const ratings = ratingColumns(ctx);
   const channel = (src: string) => survey.channels[src] ?? src;
   const labels = (json: string | null, map: Map<string, string>) => parseList(json).map((id) => map.get(id) ?? id).join('، ');
@@ -41,14 +41,14 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
     const header = [
       'شناسه', 'تاریخ و ساعت (شمسی، تهران)', 'زمان UTC', 'موبایل', 'امتیاز NPS', 'دسته', 'دلیل امتیاز',
       ...ratings.map((c) => `نمره: ${c.label}`),
-      'سفارش آخر', 'شرایط پرداخت', 'محصول درخواستی', 'حرف آخر', 'موضوع‌های متن',
+      'سفارش آخر', 'آشنایی از', 'محصول درخواستی', 'حرف آخر', 'موضوع‌های متن',
       'اجازه‌ی تماس', 'کانال', 'کد کارشناس لینک', 'نام', 'شرکت', 'شهر', 'استان', 'نوع مشتری', 'سطح', 'کارشناس فروش',
       'وضعیت پیگیری', 'یادداشت پیگیری', 'پیگیری‌کننده', 'زمان پیگیری', 'مدت تکمیل (ثانیه)', 'نوع داده',
     ];
     const rows = repo.responsesForExport().map((r): CsvValue[] => [
       r.id, shamsiDateTimeAscii(r.created_at), r.created_at, r.mobile, r.nps, CATEGORY_LABELS[r.category], r.reason,
       ...ratings.map((c) => r[c.key]),
-      labels(r.last_order, lastOrderLabels), r.payment_fit ? (paymentLabels.get(r.payment_fit) ?? r.payment_fit) : null,
+      labels(r.last_order, lastOrderLabels), r.heard_from ? (heardLabels.get(r.heard_from) ?? r.heard_from) : null,
       r.missing_product, r.free_comment, labels(r.theme_tags, themeLabels),
       yesNo(r.contact_ok), channel(r.src), r.rep, r.name, r.company, r.city, r.province, r.customer_type, r.value_tier,
       r.sales_rep, status(r), r.followup_note, r.followup_by, when(r.followup_at),

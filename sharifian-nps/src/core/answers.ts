@@ -1,7 +1,7 @@
 // The fixed answer ids of the v2 questionnaire and their validation. Ids are tied to database columns and
 // CHECK constraints, so config may relabel them but never rename them (config.ts enforces the sets).
 
-export const RATING_KEYS = ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_price'] as const;
+export const RATING_KEYS = ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_packaging'] as const;
 export type RatingKey = (typeof RATING_KEYS)[number];
 export type Ratings = Record<RatingKey, number | null>;
 
@@ -9,7 +9,8 @@ export const LAST_ORDER_IDS = ['on_time_ok', 'bit_late', 'very_late', 'damaged_i
 /** Ticking this option sends the instant alert even with a high score (spec §7). */
 export const DAMAGED_ID = 'damaged_incomplete';
 
-export const PAYMENT_FIT_IDS = ['full', 'partial', 'needs_flex'] as const;
+/** «از کجا با ما آشنا شدید؟» (owner's change, D157). */
+export const HEARD_FROM_IDS = ['instagram', 'google', 'friends', 'other'] as const;
 
 export interface OptionDef {
   id: string;

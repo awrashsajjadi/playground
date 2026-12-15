@@ -12,28 +12,32 @@ async function audit(page: Page, label: string) {
   return results.violations;
 }
 
-test('all 4 form pages and the thanks page have no critical or serious accessibility violations (axe)', async ({ page }, info) => {
+test('all 5 form pages and the thanks page have no critical or serious accessibility violations (axe)', async ({ page }, info) => {
   // Audit the settled state: the step fade-in would otherwise be measured at partial opacity.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await audit(page, 'page 1');
-  await pickScore(page, 5);
-  await audit(page, 'page 1 with question 2');
+  await audit(page, 'page 1 (welcome)');
   await nextPage(page);
   await expectPage(page, 2);
   await page.click('label[for="r_quality-4"]');
   await audit(page, 'page 2');
   await nextPage(page);
   await expectPage(page, 3);
-  await page.click('label[for="lo-bit_late"]');
   await audit(page, 'page 3');
+  await pickScore(page, 5);
+  await audit(page, 'page 3 with question 2');
   await nextPage(page);
   await expectPage(page, 4);
+  await page.click('label[for="lo-bit_late"]');
+  await page.click('label[for="hf-friends"]');
   await audit(page, 'page 4');
+  await nextPage(page);
+  await expectPage(page, 5);
+  await audit(page, 'page 5');
   await page.fill('#mobile', '123');
   await page.click('[data-submit]');
   await expect(page.locator('#mobile-error')).toBeVisible();
-  await audit(page, 'page 4 with an error');
+  await audit(page, 'page 5 with an error');
   await page.fill('#mobile', uniqueMobile(info));
   await waitPastMinimumFillTime(page);
   await page.click('[data-submit]');
@@ -48,7 +52,7 @@ test('the no-JavaScript single page is accessible too', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.locator('html')).not.toHaveClass(/\bjs\b/);
-  for (const n of [1, 2, 3, 4]) await expect(page.locator(`.step[data-step="${n}"]`)).toBeVisible();
+  for (const n of [1, 2, 3, 4, 5]) await expect(page.locator(`.step[data-step="${n}"]`)).toBeVisible();
   await audit(page, 'no-JS form');
 });
 

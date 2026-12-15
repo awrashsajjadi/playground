@@ -33,7 +33,7 @@ test('every section renders, charts draw, nothing scrolls sideways, no script er
   await expect(page.locator('#matrix .ipa-pt')).toHaveCount(5);
   await expect(page.locator('#funnel .dropouts')).toContainText('نفر امتیاز دادند ولی ثبت نکردند');
   await expect(page.locator('#shipping .hbars li')).toHaveCount(4);
-  await expect(page.locator('#payment .stack-row').first()).toContainText('همه');
+  await expect(page.locator('#heard-from .hbars li')).toHaveCount(4);
   await expect(page.locator('#products .hbars li').first()).toBeVisible();
   await expect(page.locator('#calls .call-item')).toHaveCount(5);
   // The remaining sections of the 15: share bar, channels, segments, comment wall, call queue.
@@ -88,9 +88,6 @@ test('a filter narrows every section, and «پاک کردن فیلترها» bri
   await page.getByRole('button', { name: 'اعمال' }).click();
   await page.waitForURL(/tier=A/);
   await expect(page.locator('.kpi-hero .kpi-sub')).not.toHaveText(all ?? '');
-  // Payment by tier shows only «همه» and tier A once the filter is on.
-  await expect(page.locator('#payment .stack-rows').first().locator('.stack-row')).toHaveCount(2);
-  await expect(page.locator('#payment .stack-rows').first()).toContainText('سطح A');
   await page.getByRole('link', { name: 'پاک کردن فیلترها' }).click();
   await expect(page.locator('.kpi-hero .kpi-sub')).toHaveText(all ?? '');
 });

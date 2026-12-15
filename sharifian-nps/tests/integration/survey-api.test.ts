@@ -20,9 +20,9 @@ const FULL = {
   r_consistency: 4,
   r_ordering: 3,
   r_sales_team: 5,
-  r_price: 2,
+  r_packaging: 2,
   last_order: ['bit_late', 'damaged_incomplete'],
-  payment_fit: 'partial',
+  heard_from: 'google',
   missing_product: 'زعفران نیم‌مثقالی',
   free_comment: 'لیست قیمت رو هر ماه بفرستید',
   mobile: '0912 123 4567',
@@ -56,11 +56,12 @@ describe('GET /', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     const html = res.body;
     expect(html).toContain('<html lang="fa" dir="rtl">');
-    expect(html.match(/<section class="step" data-step="\d"/g)).toHaveLength(4);
+    expect(html.match(/<section class="step[^"]*" data-step="\d"/g)).toHaveLength(5);
+    expect(html).toContain('<section class="step welcome" data-step="1"');
     expect(html.match(/type="radio" name="nps"/g)).toHaveLength(11);
     for (const key of RATING_KEYS) expect(html.match(new RegExp(`type="radio" name="${key}"`, 'g'))).toHaveLength(5);
     expect(html.match(/type="checkbox" name="last_order"/g)).toHaveLength(4);
-    expect(html.match(/type="radio" name="payment_fit"/g)).toHaveLength(3);
+    expect(html.match(/type="radio" name="heard_from"/g)).toHaveLength(4);
     expect(html).toContain('name="reason" rows="3" maxlength="1000"');
     expect(html).toContain('name="missing_product" maxlength="200"');
     expect(html).toContain('name="free_comment" rows="4" maxlength="1500"');
@@ -79,7 +80,7 @@ describe('GET /', () => {
       ...s.intro, s.nps.question, s.nps.lowLabel, s.nps.highLabel, s.ui.reasonFallbackTitle,
       s.ratings.title, s.ratings.hint, ...s.ratings.items.map((i) => i.label),
       s.lastOrder.question, ...s.lastOrder.options.map((o) => o.label),
-      s.paymentFit.question, ...s.paymentFit.options.map((o) => o.label),
+      s.heardFrom.question, ...s.heardFrom.options.map((o) => o.label),
       s.missingProduct.question, s.missingProduct.placeholder, s.freeComment.question, s.freeComment.placeholder,
       s.mobile.question, s.mobile.contactOk, s.mobile.privacy, s.mobile.submit,
     ];
@@ -126,8 +127,8 @@ describe('POST /api/submit (JSON)', () => {
     expect(res.json()).toEqual({ ok: true, status: 'created', category: 'promoter' });
     expect(lastRow()).toMatchObject({
       mobile: '09121234567', nps: 9, category: 'promoter', reason: null,
-      r_quality: null, r_consistency: null, r_ordering: null, r_sales_team: null, r_price: null,
-      last_order: null, payment_fit: null, missing_product: null, free_comment: null,
+      r_quality: null, r_consistency: null, r_ordering: null, r_sales_team: null, r_packaging: null,
+      last_order: null, heard_from: null, missing_product: null, free_comment: null,
       contact_ok: 0, src: 'sms', rep: 'r01', customer_id: null, followup_status: 'none', followup_answers: null,
       theme_tags: '[]', kind: 'live',
     });
@@ -147,9 +148,9 @@ describe('POST /api/submit (JSON)', () => {
       nps: 9,
       category: 'promoter',
       reason: 'ادویه‌ها همیشه تازه‌ست',
-      r_quality: 5, r_consistency: 4, r_ordering: 3, r_sales_team: 5, r_price: 2,
+      r_quality: 5, r_consistency: 4, r_ordering: 3, r_sales_team: 5, r_packaging: 2,
       last_order: '["bit_late","damaged_incomplete"]',
-      payment_fit: 'partial',
+      heard_from: 'google',
       missing_product: 'زعفران نیم‌مثقالی',
       free_comment: 'لیست قیمت رو هر ماه بفرستید',
       contact_ok: 1,
@@ -300,10 +301,10 @@ describe('POST /api/submit (JSON)', () => {
   });
 
   it('every rating may be skipped (null)', async () => {
-    const res = await submitJson(t.app, await minimal({ r_quality: null, r_consistency: 1, r_price: 5 }));
+    const res = await submitJson(t.app, await minimal({ r_quality: null, r_consistency: 1, r_packaging: 5 }));
     expect(res.statusCode).toBe(201);
-    expect(t.db.prepare('SELECT r_quality, r_consistency, r_ordering, r_price FROM responses').get()).toEqual({
-      r_quality: null, r_consistency: 1, r_ordering: null, r_price: 5,
+    expect(t.db.prepare('SELECT r_quality, r_consistency, r_ordering, r_packaging FROM responses').get()).toEqual({
+      r_quality: null, r_consistency: 1, r_ordering: null, r_packaging: 5,
     });
   });
 
@@ -332,10 +333,10 @@ describe('POST /api/submit (JSON)', () => {
     ]);
   });
 
-  it.each([['cash'], ['FULL'], [1]])('unknown payment_fit %s → 400', async (value) => {
-    const res = await submitJson(t.app, await minimal({ payment_fit: value }));
+  it.each([['cash'], ['FULL'], [1]])('unknown heard_from %s → 400', async (value) => {
+    const res = await submitJson(t.app, await minimal({ heard_from: value }));
     expect(res.statusCode).toBe(400);
-    expect(res.json().fields).toEqual({ payment_fit: 'invalid' });
+    expect(res.json().fields).toEqual({ heard_from: 'invalid' });
   });
 
   it.each([
@@ -377,14 +378,14 @@ describe('POST /api/submit (JSON)', () => {
   });
 
   it('reports every problem at once; the top message is the one on the earliest page', async () => {
-    const res = await submitJson(t.app, await minimal({ nps: 12, r_price: 6, payment_fit: 'cash', mobile: '021' }));
+    const res = await submitJson(t.app, await minimal({ nps: 12, r_packaging: 6, heard_from: 'cash', mobile: '021' }));
     const ui = t.config.survey.ui.errors;
     expect(res.json()).toEqual({
       ok: false,
       error: 'invalid',
-      fields: { nps: 'invalid', ratings: 'invalid', payment_fit: 'invalid', mobile: 'invalid' },
-      messages: { nps: ui.nps, ratings: ui.generic, payment_fit: ui.generic, mobile: t.config.survey.mobile.error },
-      message: ui.nps,
+      fields: { nps: 'invalid', ratings: 'invalid', heard_from: 'invalid', mobile: 'invalid' },
+      messages: { nps: ui.nps, ratings: ui.generic, heard_from: ui.generic, mobile: t.config.survey.mobile.error },
+      message: ui.generic, // ratings (page 2) come before the score (page 3) since D157
     });
   });
 
@@ -426,16 +427,16 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
 
   it('success → 303 to /thanks (Post/Redirect/Get); string values, empty ratings and several chips', async () => {
     const res = await submitForm(t.app, await fields([
-      ['nps', '8'], ['reason', ''], ['r_quality', '4'], ['r_consistency', ''], ['r_price', '2'],
-      ['last_order', 'bit_late'], ['last_order', 'damaged_incomplete'], ['payment_fit', 'needs_flex'],
+      ['nps', '8'], ['reason', ''], ['r_quality', '4'], ['r_consistency', ''], ['r_packaging', '2'],
+      ['last_order', 'bit_late'], ['last_order', 'damaged_incomplete'], ['heard_from', 'friends'],
       ['missing_product', ''], ['free_comment', ''], ['mobile', '۰۹۱۲۱۲۳۴۵۶۷'], ['contact_ok', '1'],
     ]));
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe('/thanks');
-    expect(t.db.prepare(`SELECT nps, reason, r_quality, r_consistency, r_ordering, r_price, last_order, payment_fit,
+    expect(t.db.prepare(`SELECT nps, reason, r_quality, r_consistency, r_ordering, r_packaging, last_order, heard_from,
       missing_product, free_comment, mobile, contact_ok, src, followup_status FROM responses`).get()).toEqual({
-      nps: 8, reason: null, r_quality: 4, r_consistency: null, r_ordering: null, r_price: 2,
-      last_order: '["bit_late","damaged_incomplete"]', payment_fit: 'needs_flex', missing_product: null, free_comment: null,
+      nps: 8, reason: null, r_quality: 4, r_consistency: null, r_ordering: null, r_packaging: 2,
+      last_order: '["bit_late","damaged_incomplete"]', heard_from: 'friends', missing_product: null, free_comment: null,
       mobile: '09121234567', contact_ok: 1, src: 'call', followup_status: 'todo',
     });
   });
@@ -456,11 +457,11 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
   it('invalid input → 400 with the form re-rendered on the first broken page, values kept, errors shown', async () => {
     const res = await submitForm(t.app, await fields([
       ['nps', '5'], ['reason', 'سلام'], ['r_quality', '4'], ['last_order', 'on_time_ok'], ['last_order', 'very_late'],
-      ['payment_fit', 'partial'], ['free_comment', 'یه حرف'], ['mobile', '123'],
+      ['heard_from', 'google'], ['free_comment', 'یه حرف'], ['mobile', '123'],
     ]));
     expect(res.statusCode).toBe(400);
     const html = res.body;
-    expect(html).toContain('data-start-page="3"'); // question 8 (page 3) comes before the mobile (page 4)
+    expect(html).toContain('data-start-page="4"'); // question 8 (page 4) comes before the mobile (page 5)
     expect(html).toContain('id="nps-5" value="5" checked');
     expect(html).toContain('class="reason is-open"');
     expect(html).toContain('کجا کم گذاشتیم؟ رک بگید، کمک‌مون می‌کنه.'); // question 2 title for a 5
@@ -468,7 +469,7 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
     expect(html).toContain('id="r_quality-4" value="4" data-clearable checked');
     expect(html).toContain('id="lo-on_time_ok" value="on_time_ok" checked');
     expect(html).toContain('id="lo-very_late" value="very_late" checked');
-    expect(html).toContain('id="pf-partial" value="partial" data-clearable checked');
+    expect(html).toContain('id="hf-google" value="google" data-clearable checked');
     expect(html).toContain('>یه حرف</textarea>');
     expect(html).toContain('<p class="field-error" id="last_order-error" role="alert">«سالم و به‌موقع» با گزینه‌های دیگه جور درنمیاد؛ یکی‌شون رو بردارید.</p>');
     expect(html).toContain('<p class="field-error" id="mobile-error" role="alert">این شماره درست به نظر نمی‌رسه');
@@ -476,10 +477,10 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
     expect(responses()).toBe(0);
   });
 
-  it('too fast → the form comes back on page 4 with the wait message, answers kept', async () => {
+  it('too fast → the form comes back on page 5 with the wait message, answers kept', async () => {
     const res = await submitForm(t.app, await fields([['nps', '9'], ['mobile', '09121234567']], MIN_FILL_MS - 1));
     expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('data-start-page="4"');
+    expect(res.body).toContain('data-start-page="5"');
     expect(res.body).toContain(`<p class="form-error" id="form-error" role="alert">${t.config.survey.ui.errors.tooFast}</p>`);
     expect(res.body).toContain('id="nps-9" value="9" checked');
     expect(res.body).toContain('value="09121234567"');
@@ -488,7 +489,7 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
   it('a score outside 0–10 is caught here as well', async () => {
     const res = await submitForm(t.app, await fields([['nps', '11'], ['mobile', '09121234567']]));
     expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('data-start-page="1"');
+    expect(res.body).toContain('data-start-page="3"');
     expect(res.body).toContain('<p class="field-error" id="nps-error" role="alert">');
   });
 });
@@ -507,16 +508,18 @@ describe('POST /api/events (funnel)', () => {
     const tk = await getToken(t.app, '?src=bale');
     expect((await send({ tk, type: 'view', src: 'bale' })).statusCode).toBe(204);
     await send({ tk, type: 'view', src: 'bale' });
+    await send({ tk, type: 'started', src: 'bale' });
     await send({ tk, type: 'nps_selected', nps: 4, src: 'bale' });
     await send({ tk, type: 'nps_selected', nps: 8, src: 'bale' });
-    await send({ tk, type: 'page2_done', src: 'bale' });
-    await send({ tk, type: 'page2_done', src: 'bale' });
     await send({ tk, type: 'page3_done', src: 'bale' });
+    await send({ tk, type: 'page3_done', src: 'bale' });
+    await send({ tk, type: 'page4_done', src: 'bale' });
     expect(events()).toEqual([
       { type: 'view', nps: null, src: 'bale' },
+      { type: 'started', nps: null, src: 'bale' },
       { type: 'nps_selected', nps: 8, src: 'bale' },
-      { type: 'page2_done', nps: null, src: 'bale' },
       { type: 'page3_done', nps: null, src: 'bale' },
+      { type: 'page4_done', nps: null, src: 'bale' },
     ]);
   });
 

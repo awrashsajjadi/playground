@@ -36,7 +36,7 @@
       { "key": "r_consistency", "label": "یکدست بودن کیفیت از یه سفارش تا سفارش بعدی (تازگی، عطر، رنگ)", "short": "یکدستی کیفیت" },
       { "key": "r_ordering", "label": "راحتی ثبت سفارش", "short": "راحتی سفارش" },
       { "key": "r_sales_team", "label": "سرعت و پاسخگویی تیم فروش", "short": "پاسخگویی فروش" },
-      { "key": "r_price", "label": "قیمت‌ها در مقایسه با کیفیت", "short": "قیمت به کیفیت" }
+      { "key": "r_packaging", "label": "کیفیت بسته‌بندی", "short": "کیفیت بسته‌بندی" }
     ]
   },
 
@@ -49,12 +49,13 @@
       { "id": "damaged_incomplete", "label": "ناقص یا آسیب‌دیده" }
     ]
   },
-  "paymentFit": {
-    "question": "شرایط پرداخت‌مون چقدر به کارتون میاد؟",
+  "heardFrom": {
+    "question": "از کجا با ما آشنا شدید؟",
     "options": [
-      { "id": "full", "label": "کاملاً" },
-      { "id": "partial", "label": "تا حدی" },
-      { "id": "needs_flex", "label": "بیشتر انعطاف لازم داره" }
+      { "id": "instagram", "label": "اینستاگرام" },
+      { "id": "google", "label": "گوگل" },
+      { "id": "friends", "label": "دوستان" },
+      { "id": "other", "label": "سایر" }
     ]
   },
   "missingProduct": {
@@ -134,6 +135,7 @@
 
   "ui": {
     "progress": "{current} از {total}",
+    "start": "شروع",
     "next": "بعدی",
     "prev": "قبلی",
     "submitting": "در حال ثبت…",

@@ -86,15 +86,16 @@ describe('groups and segments', () => {
     ]);
   });
 
-  it('funnel counts distinct sessions per step (the 4 pages) with drop-off', () => {
+  it('funnel counts distinct sessions per step (welcome + 4 pages) with drop-off', () => {
     const ev = (s: string, type: string) => ({ sessionId: s, type, nps: type === 'nps_selected' ? 7 : null, src: 'sms', day: '2026-11-08' });
     const steps = funnel([
       ev('a', 'view'), ev('a', 'view'), ev('b', 'view'), ev('c', 'view'), ev('d', 'view'),
-      ev('a', 'nps_selected'), ev('b', 'nps_selected'),
-      ev('a', 'page2_done'), ev('a', 'page3_done'), ev('a', 'submitted'), ev('x', 'unknown'),
+      ev('a', 'started'), ev('b', 'started'),
+      ev('a', 'page2_done'), ev('a', 'nps_selected'), ev('a', 'page3_done'), ev('a', 'page4_done'), ev('a', 'submitted'),
+      ev('x', 'unknown'),
     ]);
     expect(steps.map((s) => [s.key, s.count])).toEqual([
-      ['view', 4], ['nps_selected', 2], ['page2_done', 1], ['page3_done', 1], ['submitted', 1],
+      ['view', 4], ['started', 2], ['page2_done', 1], ['nps_selected', 1], ['page3_done', 1], ['page4_done', 1], ['submitted', 1],
     ]);
     expect(steps[1]?.ofFirst).toBe(0.5);
     expect(steps[1]?.dropFromPrev).toBe(0.5);

@@ -10,10 +10,11 @@ test('a new answer shows up on the dashboard, and a call is logged on the call p
   const customer = await browser.newContext({ locale: 'fa-IR' });
   const form = await customer.newPage();
   await form.goto('/?src=bale');
+  await nextPage(form); // «شروع»
+  await form.click('label[for="r_consistency-1"]');
+  await nextPage(form);
   await pickScore(form, 1);
   await form.fill('#reason', `${marker} جنس خراب رسید`);
-  await nextPage(form);
-  await form.click('label[for="r_consistency-1"]');
   await nextPage(form);
   await form.click('label[for="lo-damaged_incomplete"]');
   await nextPage(form);

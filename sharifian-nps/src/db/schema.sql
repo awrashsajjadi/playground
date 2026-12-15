@@ -1,4 +1,4 @@
--- Sharifian NPS — schema v2 (master prompt v2). Applied by db.ts; a v1 database is migrated there (D99).
+-- Sharifian NPS — schema v3 (v2 plus the owner's form changes, D157). Applied by db.ts; older databases are migrated there (D99).
 -- All timestamps are UTC ISO-8601 strings. [+] marks columns that are not in the spec's §4 (see DECISIONS.md D100).
 
 CREATE TABLE IF NOT EXISTS customers (
@@ -27,10 +27,10 @@ CREATE TABLE responses (
   r_consistency    INTEGER CHECK (r_consistency BETWEEN 1 AND 5),
   r_ordering       INTEGER CHECK (r_ordering    BETWEEN 1 AND 5),
   r_sales_team     INTEGER CHECK (r_sales_team  BETWEEN 1 AND 5),
-  r_price          INTEGER CHECK (r_price       BETWEEN 1 AND 5),
+  r_packaging      INTEGER CHECK (r_packaging   BETWEEN 1 AND 5),
   last_order       TEXT CHECK (last_order IS NULL OR json_valid(last_order)),
                                                          -- JSON array of option ids: on_time_ok | bit_late | very_late | damaged_incomplete
-  payment_fit      TEXT CHECK (payment_fit IS NULL OR payment_fit IN ('full','partial','needs_flex')),
+  heard_from       TEXT CHECK (heard_from IS NULL OR heard_from IN ('instagram','google','friends','other')),
   missing_product  TEXT,
   free_comment     TEXT,
   contact_ok       INTEGER NOT NULL DEFAULT 0,
@@ -69,7 +69,7 @@ CREATE INDEX ix_duplicate_mobile ON duplicate_attempts(mobile);
 CREATE TABLE events (
   id         INTEGER PRIMARY KEY,
   session_id TEXT NOT NULL,                              -- random, no personal data
-  type       TEXT NOT NULL CHECK (type IN ('view','nps_selected','page2_done','page3_done','submitted')),
+  type       TEXT NOT NULL CHECK (type IN ('view','started','page2_done','nps_selected','page3_done','page4_done','submitted')),
   nps        INTEGER CHECK (nps IS NULL OR nps BETWEEN 0 AND 10),   -- only on nps_selected: the latest choice
   src        TEXT NOT NULL DEFAULT 'direct',
   created_at TEXT NOT NULL

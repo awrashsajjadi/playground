@@ -81,7 +81,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .page-count { display: none; margin: 4px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
 .js .page-count { display: block; }
 
-/* Pages: with JS one at a time, without JS all four stacked */
+/* Pages: with JS one at a time, without JS all five stacked */
 .js .step { display: none; }
 .js .step.is-active { display: block; animation: rise .25s ease-out; }
 .step:focus { outline: none; }
@@ -96,6 +96,15 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 .intro { margin: 10px 0 18px; color: var(--muted); font-size: 14px; text-align: center; }
 .intro p { margin: 0; }
+
+/* Welcome page (D157): bigger logo, the intro as the page's text, one «شروع» button; no progress yet. */
+.on-welcome .brand { padding-top: 12vh; }
+.on-welcome .brand img { height: 100px; }
+.on-welcome .progress, .on-welcome .page-count { visibility: hidden; }
+.welcome .intro { margin: 22px 0 8px; color: var(--text); font-size: 18px; line-height: 1.9; }
+.welcome .intro p + p { margin-top: 6px; color: var(--muted); font-size: 16px; }
+.js .nav-start.js-only { justify-content: center; }
+.nav-start .btn { flex: 0 1 260px !important; }
 
 .question {
   display: block;
@@ -167,6 +176,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chips input:checked + label::before { content: '✓'; font-weight: 700; }
 .chips input:focus-visible + label { outline: 3px solid var(--accent-dark); outline-offset: 2px; }
 @media (hover: hover) { .chips label:hover { border-color: var(--accent); } }
+/* One option per row, full width, the text lined up (question 8, D157): the check mark has its own slot. */
+.chips-col { flex-direction: column; flex-wrap: nowrap; }
+.chips-col label { display: flex; width: 100%; border-radius: var(--radius); padding: 9px 14px; }
+.chips-col label::before { content: ''; flex: 0 0 1em; text-align: center; }
 
 textarea, input[type='tel'], input[type='text'] {
   display: block;

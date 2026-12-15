@@ -215,51 +215,17 @@ export function shippingAnalysis(rows: readonly Row[], options: readonly Option[
   return { answered: answered.length, distribution, groups };
 }
 
-// ───────────────────────── payment (§6.9) ─────────────────────────
+// ───────────────────────── «از کجا با ما آشنا شدید؟» (D157) ─────────────────────────
 
-export interface ShareRow {
-  key: string;
-  label: string;
-  /** Answers in this group. */
-  n: number;
-  counts: Record<string, number>;
-  shares: Record<string, number | null>;
-  lowSample: boolean;
-}
-
-/**
- * 100% bars: the share of each option per group, over the rows that answered. The first row is everyone.
- * `order` fixes the group order (unknown last); otherwise groups are sorted by size.
- */
-export function shareBreakdown(
-  rows: readonly Row[],
-  valueOf: (r: Row) => string | null,
-  optionIds: readonly string[],
-  keyOf: (r: Row) => string | null,
-  labelOf: (key: string) => string = (k) => k,
-  order?: readonly string[],
-): ShareRow[] {
-  const answered = rows.filter((r) => {
-    const v = valueOf(r);
-    return v !== null && optionIds.includes(v);
+/** One answer per respondent: how many chose each source, and the NPS of each source's group. */
+export function heardFromAnalysis(rows: readonly Row[], options: readonly Option[]) {
+  const answered = rows.filter((r) => r.heardFrom !== null && options.some((o) => o.id === r.heardFrom));
+  const distribution: OptionCount[] = options.map((o) => {
+    const count = answered.filter((r) => r.heardFrom === o.id).length;
+    return { id: o.id, label: o.label, count, share: answered.length ? count / answered.length : null };
   });
-  const make = (key: string, label: string, list: readonly Row[]): ShareRow => {
-    const counts = Object.fromEntries(optionIds.map((id) => [id, list.filter((r) => valueOf(r) === id).length]));
-    const shares = Object.fromEntries(optionIds.map((id) => [id, list.length ? (counts[id] ?? 0) / list.length : null]));
-    return { key, label, n: list.length, counts, shares, lowSample: list.length < LOW_SAMPLE };
-  };
-  const groups = new Map<string, Row[]>();
-  for (const r of answered) {
-    const key = keyOf(r) ?? UNKNOWN_KEY;
-    const list = groups.get(key);
-    if (list) list.push(r);
-    else groups.set(key, [r]);
-  }
-  const rank = (key: string) => (key === UNKNOWN_KEY ? Number.MAX_SAFE_INTEGER : order ? (order.indexOf(key) + 1 || order.length + 1) : 0);
-  const rowsOut = [...groups.entries()]
-    .map(([key, list]) => make(key, key === UNKNOWN_KEY ? 'نامشخص' : labelOf(key), list))
-    .sort((a, b) => rank(a.key) - rank(b.key) || b.n - a.n || a.label.localeCompare(b.label, 'fa'));
-  return [make('__all__', 'همه', answered), ...rowsOut];
+  const groups = options.map((o) => segmentRow(o.id, o.label, answered.filter((r) => r.heardFrom === o.id)));
+  return { answered: answered.length, distribution, groups };
 }
 
 // ───────────────────────── requested products (§6.12, D111) ─────────────────────────
@@ -368,7 +334,8 @@ export function callSummary(rows: readonly Row[], questions: readonly FollowupQu
 
 // ───────────────────────── funnel drop-outs (§6.5, D106) ─────────────────────────
 
-export const DROPOUT_STEPS = ['nps_selected', 'page2_done', 'page3_done'] as const;
+/** Steps after the score (page 3 since D157): chose a score, finished page 3, finished page 4. */
+export const DROPOUT_STEPS = ['nps_selected', 'page3_done', 'page4_done'] as const;
 export type DropoutStep = (typeof DROPOUT_STEPS)[number];
 
 export interface DropoutStats {
@@ -392,7 +359,7 @@ export function dropouts(events: readonly EventLite[]): DropoutStats {
   }
   const left = [...sessions.values()].filter((s) => s.types.has('nps_selected') && s.nps !== null && !s.types.has('submitted'));
   const lastStep = (s: { types: Set<string> }): DropoutStep =>
-    s.types.has('page3_done') ? 'page3_done' : s.types.has('page2_done') ? 'page2_done' : 'nps_selected';
+    s.types.has('page4_done') ? 'page4_done' : s.types.has('page3_done') ? 'page3_done' : 'nps_selected';
   const scores = left.map((s) => s.nps as number);
   let p = 0;
   let pa = 0;

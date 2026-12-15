@@ -114,17 +114,11 @@
 <%~ include('./_nps-table', { rows: d.shipping.groups, title: 'گروه', h }) %>
 </section>
 
-<section class="card" id="payment">
-<h2>شرایط پرداخت <span class="muted small">— سؤال ۹</span></h2>
-<ul class="legend chart-legend"><% for (const o of d.payment.options) { %><li><i class="sw" style="background:<%= o.color %>"></i><%= o.label %></li><% } %></ul>
-<h3>به تفکیک سطح (Tier)</h3>
-<%~ include('./_stack100', { rows: d.payment.byTier, h }) %>
-<h3>به تفکیک نوع مشتری</h3>
-<% if (d.payment.byType.length) { %><%~ include('./_stack100', { rows: d.payment.byType, h }) %><% } else { %><p class="empty">هنوز جوابی نیست.</p><% } %>
-<details class="table-view"><summary>جدول داده</summary><div class="table-scroll" tabindex="0" role="region" aria-label="جدول شرایط پرداخت"><table>
-<thead><tr><th scope="col">گروه</th><th scope="col">n</th><% for (const o of d.payment.options) { %><th scope="col"><%= o.label %></th><% } %></tr></thead>
-<tbody><% for (const g of [...d.payment.byTier, ...d.payment.byType]) { %><tr><th scope="row"><%= g.label %></th><td><%= h.faNumber(g.n) %></td><% for (const seg of g.segments) { %><td><%= h.faNumber(seg.count) %> <small class="muted">(<%= g.n ? h.faPercent(seg.share) : '—' %>)</small></td><% } %></tr><% } %></tbody>
-</table></div></details>
+<section class="card" id="heard-from">
+<h2>از کجا با ما آشنا شدند <small class="muted">— <%= h.faNumber(d.heardFrom.answered) %> جواب</small></h2>
+<% if (d.heardFrom.answered) { %><%~ include('./_hbars', { items: d.heardFrom.distribution, h }) %>
+<h3>NPS هر گروه</h3>
+<%~ include('./_nps-table', { rows: d.heardFrom.groups, title: 'آشنایی از', h }) %><% } else { %><p class="empty">هنوز جوابی نیست.</p><% } %>
 </section>
 </div>
 </div>

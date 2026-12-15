@@ -1,53 +1,58 @@
 import { expect, test } from '@playwright/test';
 import {
-  TITLES, baleAlerts, expectNoHorizontalScroll, expectPage, nextPage, pickScore, prevPage, step, uniqueMobile,
+  TITLES, baleAlerts, expectNoHorizontalScroll, expectPage, nextPage, pickScore, prevPage, step, toScorePage, uniqueMobile,
   waitPastMinimumFillTime,
 } from './helpers.ts';
 
 const scenarios = [
   {
-    name: 'promoter', score: 10, ratings: { r_quality: 5, r_ordering: 4 }, lastOrder: ['on_time_ok'], payment: 'full',
+    name: 'promoter', score: 10, ratings: { r_quality: 5, r_ordering: 4 }, lastOrder: ['on_time_ok'], heard: 'instagram',
     consent: false, alert: false,
   },
   {
     // A damaged order raises the alert even with a good score (spec §7).
-    name: 'passive', score: 8, ratings: { r_price: 2 }, lastOrder: ['bit_late', 'damaged_incomplete'], payment: 'partial',
+    name: 'passive', score: 8, ratings: { r_packaging: 2 }, lastOrder: ['bit_late', 'damaged_incomplete'], heard: 'google',
     consent: true, alert: true,
   },
   {
-    name: 'detractor', score: 3, ratings: { r_consistency: 1, r_sales_team: 2 }, lastOrder: ['very_late'], payment: 'needs_flex',
+    name: 'detractor', score: 3, ratings: { r_consistency: 1, r_sales_team: 2 }, lastOrder: ['very_late'], heard: 'friends',
     consent: true, alert: true,
   },
 ] as const;
 
 for (const s of scenarios) {
-  test(`${s.name}: score ${s.score} → title, all 4 pages, thanks page${s.alert ? ', Bale alert' : ''}`, async ({ page }, info) => {
+  test(`${s.name}: score ${s.score} → title, all 5 pages, thanks page${s.alert ? ', Bale alert' : ''}`, async ({ page }, info) => {
     const marker = `E2E-${info.project.name}-${s.name}-${Date.now()}`;
     await page.goto('/?src=wa&rep=r07');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expectPage(page, 1);
-    await expect(page.locator('#reason-block')).toBeHidden(); // question 2 appears with the score
+    await expect(step(page, 1).locator('.intro')).toContainText('کمتر از دو دقیقه');
+    await expect(page.locator('html')).toHaveClass(/on-welcome/);
     await expectNoHorizontalScroll(page);
+    await nextPage(page); // «شروع»
 
+    await expectPage(page, 2);
+    await expect(page.locator('html')).not.toHaveClass(/on-welcome/);
+    for (const [key, value] of Object.entries(s.ratings)) await page.click(`label[for="${key}-${value}"]`);
+    await expectNoHorizontalScroll(page);
+    await nextPage(page);
+
+    await expectPage(page, 3);
+    await expect(page.locator('#reason-block')).toBeHidden(); // question 2 appears with the score
     await pickScore(page, s.score);
     await expect(page.locator('#q2')).toHaveText(TITLES[s.name]);
     await page.fill('#reason', `${marker} دلیل امتیاز`);
     await expectNoHorizontalScroll(page);
     await nextPage(page);
 
-    await expectPage(page, 2);
-    for (const [key, value] of Object.entries(s.ratings)) await page.click(`label[for="${key}-${value}"]`);
-    await expectNoHorizontalScroll(page);
-    await nextPage(page);
-
-    await expectPage(page, 3);
+    await expectPage(page, 4);
     for (const id of s.lastOrder) await page.click(`label[for="lo-${id}"]`);
-    await page.click(`label[for="pf-${s.payment}"]`);
+    await page.click(`label[for="hf-${s.heard}"]`);
     await page.fill('#missing_product', 'زعفران نیم‌مثقالی');
     await expectNoHorizontalScroll(page);
     await nextPage(page);
 
-    await expectPage(page, 4);
+    await expectPage(page, 5);
     await page.fill('#free_comment', `${marker} حرف آخر`);
     await expect(page.locator('#consent input')).not.toBeChecked(); // shown to everyone, unticked
     await page.fill('#mobile', uniqueMobile(info).replace(/^0/, '+98 '));
@@ -73,15 +78,14 @@ for (const s of scenarios) {
   });
 }
 
-test('quick path: only the score, then «بعدی» three times, the mobile and «ثبت نظر»', async ({ page }, info) => {
+test('quick path: «شروع», skip the ratings, only the score, skip page 4, the mobile and «ثبت نظر»', async ({ page }, info) => {
   await page.goto('/');
+  await toScorePage(page);
   await pickScore(page, 9);
   await nextPage(page);
-  await expectPage(page, 2);
-  await nextPage(page);
-  await expectPage(page, 3);
-  await nextPage(page);
   await expectPage(page, 4);
+  await nextPage(page);
+  await expectPage(page, 5);
   await page.fill('#mobile', uniqueMobile(info));
   await waitPastMinimumFillTime(page);
   await page.click('[data-submit]');
@@ -90,19 +94,19 @@ test('quick path: only the score, then «بعدی» three times, the mobile and 
 
 test('the score is the only thing that blocks «بعدی»', async ({ page }) => {
   await page.goto('/');
+  await toScorePage(page); // the welcome and the ratings never block
   await nextPage(page);
-  await expectPage(page, 1);
+  await expectPage(page, 3);
   await expect(page.locator('#nps-error')).toHaveText('یه عدد از ۰ تا ۱۰ انتخاب کنید تا بتونیم ادامه بدیم.');
   await pickScore(page, 0);
   await expect(page.locator('#nps-error')).toBeHidden();
   await nextPage(page);
-  await expectPage(page, 2);
+  await expectPage(page, 4);
 });
 
 test('question 8 chips exclude each other; a second tap clears a 1–5 rating and question 9', async ({ page }) => {
   await page.goto('/');
-  await pickScore(page, 7);
-  await nextPage(page);
+  await nextPage(page); // «شروع»
 
   // Page 2: tap 4, tap 4 again → nothing chosen; tap 2 → 2.
   const four = page.locator('#r_quality-4');
@@ -114,8 +118,17 @@ test('question 8 chips exclude each other; a second tap clears a 1–5 rating an
   await page.click('label[for="r_quality-2"]');
   await expect(page.locator('#r_quality-2')).toBeChecked();
   await nextPage(page);
+  await pickScore(page, 7);
+  await nextPage(page);
 
-  // Page 3.
+  // Page 4: one option per row, lined up in a single column.
+  const boxes = await page.locator('.chips-col label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  expect(boxes).toHaveLength(4);
+  for (const b of boxes.slice(1)) {
+    expect(b.left).toBeCloseTo(boxes[0]!.left, 0);
+    expect(b.width).toBeCloseTo(boxes[0]!.width, 0);
+  }
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.top).toBeGreaterThan(boxes[i - 1]!.bottom - 1);
   const chip = (id: string) => page.locator(`#lo-${id}`);
   const tap = (id: string) => page.click(`label[for="lo-${id}"]`);
   await tap('on_time_ok');
@@ -132,53 +145,58 @@ test('question 8 chips exclude each other; a second tap clears a 1–5 rating an
   await expect(page.locator('input[name="last_order"]:checked')).toHaveCount(1);
   await expect(chip('on_time_ok')).toBeChecked();
 
-  await page.click('label[for="pf-partial"]');
-  await expect(page.locator('#pf-partial')).toBeChecked();
-  await page.click('label[for="pf-partial"]');
-  await expect(page.locator('input[name="payment_fit"]:checked')).toHaveCount(0);
+  await page.click('label[for="hf-google"]');
+  await expect(page.locator('#hf-google')).toBeChecked();
+  await page.click('label[for="hf-google"]');
+  await expect(page.locator('input[name="heard_from"]:checked')).toHaveCount(0);
 });
 
 test('«قبلی» keeps the answers, changing the score changes only the title, and a reload restores the draft', async ({ page }) => {
   await page.goto('/');
+  await nextPage(page); // «شروع»
+  await page.click('label[for="r_packaging-3"]');
+  await nextPage(page);
   await pickScore(page, 2);
   await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
   await page.fill('#reason', 'بسته‌بندی پاره بود');
   await nextPage(page);
-  await page.click('label[for="r_price-3"]');
-  await nextPage(page);
   await page.click('label[for="lo-very_late"]');
   await page.fill('#missing_product', 'هل سبز');
   await prevPage(page);
-  await expectPage(page, 2);
-  await expect(page.locator('#r_price-3')).toBeChecked();
-  await prevPage(page);
-  await expectPage(page, 1);
+  await expectPage(page, 3);
   await pickScore(page, 9);
   await expect(page.locator('#q2')).toHaveText(TITLES.promoter);
   await expect(page.locator('#reason')).toHaveValue('بسته‌بندی پاره بود'); // the text is not lost
+  await prevPage(page);
+  await expectPage(page, 2);
+  await expect(page.locator('#r_packaging-3')).toBeChecked();
+  await prevPage(page);
+  await expectPage(page, 1);
   await nextPage(page);
   await nextPage(page);
-  await expectPage(page, 3);
+  await nextPage(page);
+  await expectPage(page, 4);
   await expect(page.locator('#lo-very_late')).toBeChecked();
 
   await page.reload();
-  await expectPage(page, 3);
+  await expectPage(page, 4);
   await expect(page.locator('#lo-very_late')).toBeChecked();
   await expect(page.locator('#missing_product')).toHaveValue('هل سبز');
-  await prevPage(page);
-  await expect(page.locator('#r_price-3')).toBeChecked();
   await prevPage(page);
   await expect(page.locator('#nps-9')).toBeChecked();
   await expect(page.locator('#q2')).toHaveText(TITLES.promoter);
   await expect(page.locator('#reason')).toHaveValue('بسته‌بندی پاره بود');
+  await prevPage(page);
+  await expect(page.locator('#r_packaging-3')).toBeChecked();
 });
 
 test('the same mobile cannot answer twice', async ({ page }, info) => {
   const mobile = uniqueMobile(info);
   for (const expected of ['**/thanks', '**/already']) {
     await page.goto('/');
+    await toScorePage(page);
     await pickScore(page, 9);
-    for (let i = 0; i < 3; i++) await nextPage(page);
+    for (let i = 0; i < 2; i++) await nextPage(page);
     await page.fill('#mobile', mobile);
     await waitPastMinimumFillTime(page);
     await page.click('[data-submit]');
@@ -190,8 +208,9 @@ test('the same mobile cannot answer twice', async ({ page }, info) => {
 
 test('an invalid mobile number is caught before sending', async ({ page }) => {
   await page.goto('/');
+  await toScorePage(page);
   await pickScore(page, 7);
-  for (let i = 0; i < 3; i++) await nextPage(page);
+  for (let i = 0; i < 2; i++) await nextPage(page);
   await page.fill('#mobile', '021 1234 5678');
   await page.click('[data-submit]');
   await expect(page.locator('#mobile-error')).toHaveText('این شماره درست به نظر نمی‌رسه، یه نگاه دوباره بندازید؟');
@@ -202,16 +221,18 @@ test('an invalid mobile number is caught before sending', async ({ page }) => {
 test('the full path takes seconds of clicking, with no artificial delay between pages', async ({ page }) => {
   await page.goto('/');
   const started = Date.now();
-  await pickScore(page, 8);
   await nextPage(page);
   await expectPage(page, 2);
-  for (const key of ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_price']) await page.click(`label[for="${key}-4"]`);
+  for (const key of ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_packaging']) await page.click(`label[for="${key}-4"]`);
   await nextPage(page);
   await expectPage(page, 3);
-  await page.click('label[for="lo-on_time_ok"]');
-  await page.click('label[for="pf-full"]');
+  await pickScore(page, 8);
   await nextPage(page);
   await expectPage(page, 4);
+  await page.click('label[for="lo-on_time_ok"]');
+  await page.click('label[for="hf-instagram"]');
+  await nextPage(page);
+  await expectPage(page, 5);
   const elapsed = Date.now() - started;
   test.info().annotations.push({ type: 'click-through', description: `${elapsed} ms` });
   expect(elapsed).toBeLessThan(5000);
@@ -245,14 +266,8 @@ test.describe('desktop only', () => {
 
   test('keyboard: arrows choose a score without jumping, Enter moves on, Delete clears a rating', async ({ page }) => {
     await page.goto('/');
-    await page.focus('#nps-0');
-    await page.keyboard.press('ArrowDown'); // next radio in the group
-    await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(300);
-    await expectPage(page, 1); // choosing a score never jumps to the next page
-    await expect(page.locator('#nps-2')).toBeChecked();
-    await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
-    await page.keyboard.press('Enter');
+    await page.focus('.step.is-active [data-next]');
+    await page.keyboard.press('Enter'); // «شروع»
     await expectPage(page, 2);
     await expect(step(page, 2)).toBeFocused();
 
@@ -261,12 +276,23 @@ test.describe('desktop only', () => {
     await expect(page.locator('#r_quality-3')).toBeChecked();
     await page.keyboard.press('Delete');
     await expect(page.locator('input[name="r_quality"]:checked')).toHaveCount(0);
+    await nextPage(page);
+
+    await page.focus('#nps-0');
+    await page.keyboard.press('ArrowDown'); // next radio in the group
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(300);
+    await expectPage(page, 3); // choosing a score never jumps to the next page
+    await expect(page.locator('#nps-2')).toBeChecked();
+    await expect(page.locator('#q2')).toHaveText(TITLES.detractor);
+    await page.keyboard.press('Enter');
+    await expectPage(page, 4);
+    await expect(step(page, 4)).toBeFocused();
   });
 
   test('the paged form outlives the 8-second no-JS fallback timer (D59)', async ({ page }) => {
     // The inline script drops to the one-page layout after 8 s unless the form script reports that it runs.
     await page.goto('/');
-    await pickScore(page, 6);
     await nextPage(page);
     await page.waitForTimeout(8500);
     await expect(page.locator('html')).toHaveClass(/\bjs\b/);
@@ -275,8 +301,9 @@ test.describe('desktop only', () => {
 
   test('submitting too fast shows a friendly message, then succeeds', async ({ page }, info) => {
     await page.goto('/');
+    await toScorePage(page);
     await pickScore(page, 10);
-    for (let i = 0; i < 3; i++) await nextPage(page);
+    for (let i = 0; i < 2; i++) await nextPage(page);
     await page.fill('#mobile', uniqueMobile(info));
     await page.click('[data-submit]');
     await expect(page.locator('#form-error')).toHaveText('یه کم زود بود! چند ثانیه صبر کنید و دوباره «ثبت نظر» رو بزنید.');
@@ -289,7 +316,8 @@ test.describe('desktop only', () => {
     const context = await browser.newContext({ javaScriptEnabled: false, locale: 'fa-IR' });
     const page = await context.newPage();
     await page.goto('/?src=call');
-    for (const n of [1, 2, 3, 4]) await expect(step(page, n)).toBeVisible();
+    for (const n of [1, 2, 3, 4, 5]) await expect(step(page, n)).toBeVisible();
+    await expect(page.locator('[data-next]').first()).toBeHidden(); // «شروع» needs JavaScript
     await expect(page.locator('#reason')).toBeVisible();
     await page.click('label[for="nps-6"]'); // native label activation, no JS involved
     await page.click('label[for="r_quality-4"]');

@@ -16,13 +16,13 @@ import { readFormToken } from './tokens.ts';
 export const MIN_FILL_MS = 5000;
 
 export type FieldName =
-  | 'nps' | 'reason' | 'ratings' | 'last_order' | 'payment_fit' | 'missing_product' | 'free_comment' | 'mobile';
+  | 'nps' | 'reason' | 'ratings' | 'last_order' | 'heard_from' | 'missing_product' | 'free_comment' | 'mobile';
 export type FieldError = 'required' | 'invalid' | 'too_long' | 'conflict_exclusive' | 'conflict_group';
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
-/** The page (1–4) each field lives on, so the form can jump to the first problem. */
+/** The page (2–5; page 1 is the welcome) each field lives on, so the form can jump to the first problem. */
 export const FIELD_PAGE: Record<FieldName, number> = {
-  nps: 1, reason: 1, ratings: 2, last_order: 3, payment_fit: 3, missing_product: 3, free_comment: 4, mobile: 4,
+  ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
 };
 
 /** Raw values echoed back into the no-JS form after an error. */
@@ -31,7 +31,7 @@ export interface FormValues {
   reason: string;
   ratings: Record<RatingKey, string>;
   lastOrder: string[];
-  paymentFit: string;
+  heardFrom: string;
   missingProduct: string;
   freeComment: string;
   mobile: string;
@@ -43,7 +43,7 @@ export interface ValidSubmission {
   reason: string | null;
   ratings: Ratings;
   lastOrder: string[];
-  paymentFit: string | null;
+  heardFrom: string | null;
   missingProduct: string | null;
   freeComment: string | null;
   mobile: string;
@@ -102,7 +102,7 @@ function formValues(body: Record<string, unknown>): FormValues {
     reason: asString(body.reason).slice(0, 5000),
     ratings: Object.fromEntries(RATING_KEYS.map((k) => [k, str(body[k])])) as Record<RatingKey, string>,
     lastOrder: asList(body.last_order).slice(0, 10),
-    paymentFit: asString(body.payment_fit),
+    heardFrom: asString(body.heard_from),
     missingProduct: asString(body.missing_product).slice(0, 1000),
     freeComment: asString(body.free_comment).slice(0, 5000),
     mobile: asString(body.mobile).slice(0, 40),
@@ -192,12 +192,12 @@ export function validateFields(
     }
   }
 
-  // Question 9.
-  let paymentFit: string | null = null;
-  const rawPay = body.payment_fit;
-  if (!isBlank(rawPay)) {
-    if (typeof rawPay === 'string' && survey.paymentFit.options.some((o) => o.id === rawPay)) paymentFit = rawPay;
-    else errors.payment_fit = 'invalid';
+  // «از کجا با ما آشنا شدید؟» (D157).
+  let heardFrom: string | null = null;
+  const rawHeard = body.heard_from;
+  if (!isBlank(rawHeard)) {
+    if (typeof rawHeard === 'string' && survey.heardFrom.options.some((o) => o.id === rawHeard)) heardFrom = rawHeard;
+    else errors.heard_from = 'invalid';
   }
 
   // Question 12.
@@ -212,7 +212,7 @@ export function validateFields(
       reason,
       ratings,
       lastOrder,
-      paymentFit,
+      heardFrom,
       missingProduct,
       freeComment,
       mobile,
@@ -268,7 +268,7 @@ export function submitResponse(ctx: AppContext, input: SubmitInput): SubmitOutco
       reason: v.reason,
       ...v.ratings,
       last_order: v.lastOrder.length ? JSON.stringify(v.lastOrder) : null,
-      payment_fit: v.paymentFit,
+      heard_from: v.heardFrom,
       missing_product: v.missingProduct,
       free_comment: v.freeComment,
       contact_ok: v.contactOk ? 1 : 0,

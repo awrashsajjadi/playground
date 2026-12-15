@@ -16,7 +16,7 @@ export interface Row {
   ratings: Ratings;
   /** Question 8 option ids ([] when skipped). */
   lastOrder: string[];
-  paymentFit: string | null;
+  heardFrom: string | null;
   missingProduct: string | null;
   /** Question 11. */
   freeComment: string | null;
@@ -210,7 +210,7 @@ export function groupNps(
     .sort((a, b) => (a.key === UNKNOWN_KEY ? 1 : 0) - (b.key === UNKNOWN_KEY ? 1 : 0) || b.n - a.n || a.label.localeCompare(b.label, 'fa'));
 }
 
-export const FUNNEL_KEYS = ['view', 'nps_selected', 'page2_done', 'page3_done', 'submitted'] as const;
+export const FUNNEL_KEYS = ['view', 'started', 'page2_done', 'nps_selected', 'page3_done', 'page4_done', 'submitted'] as const;
 
 export interface FunnelStep {
   key: (typeof FUNNEL_KEYS)[number];

@@ -13,23 +13,9 @@
 <% } %><div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
 <p class="page-count" id="page-count" aria-live="polite"></p>
 
-<section class="step" data-step="1" tabindex="-1" aria-labelledby="q1">
-<div class="intro"><% for (const line of s.intro) { %><p><%= line %></p><% } %></div>
-<fieldset>
-<legend id="q1" class="question"><%= s.nps.question %></legend>
-<div class="scale">
-<% for (let i = 0; i <= 10; i++) { %><input class="sr-only" type="radio" name="nps" id="nps-<%= i %>" value="<%= i %>"<%~ npsVal === i ? ' checked' : '' %>><label for="nps-<%= i %>"><%= h.fa(i) %><% if (i === 0) { %><span class="sr-only"> (<%= s.nps.lowLabel %>)</span><% } else if (i === 10) { %><span class="sr-only"> (<%= s.nps.highLabel %>)</span><% } %></label>
-<% } %></div>
-<div class="scale-legend" aria-hidden="true"><span><%= h.fa(0) %> = <%= s.nps.lowLabel %></span><span><%= s.nps.highLabel %> = <%= h.fa(10) %></span></div>
-<p class="field-error" id="nps-error" role="alert"<%~ m.nps ? '' : ' hidden' %>><%= m.nps || ui.errors.nps %></p>
-</fieldset>
-<div class="reason<%= npsVal === null ? '' : ' is-open' %>" id="reason-block">
-<label id="q2" class="question" for="reason"><%= reasonTitle %></label>
-<textarea id="reason" name="reason" rows="<%= s.reason.rows %>" maxlength="<%= s.reason.maxLength %>"<%~ m.reason ? ' aria-invalid="true"' : '' %> aria-describedby="reason-error"><%= v.reason || '' %></textarea>
-<p class="counter" id="reason-counter" aria-live="polite" hidden></p>
-<%~ err('reason') %>
-</div>
-<div class="nav js-only"><button type="button" class="btn" data-next><%= ui.next %></button></div>
+<section class="step welcome" data-step="1" tabindex="-1" aria-labelledby="welcome-title">
+<div class="intro" id="welcome-title"><% for (const line of s.intro) { %><p><%= line %></p><% } %></div>
+<div class="nav nav-start js-only"><button type="button" class="btn" data-next><%= ui.start %></button></div>
 </section>
 
 <section class="step" data-step="2" tabindex="-1" aria-labelledby="q3">
@@ -47,20 +33,38 @@
 <div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="3" tabindex="-1" aria-labelledby="q8">
+<section class="step" data-step="3" tabindex="-1" aria-labelledby="q1">
+<fieldset>
+<legend id="q1" class="question"><%= s.nps.question %></legend>
+<div class="scale">
+<% for (let i = 0; i <= 10; i++) { %><input class="sr-only" type="radio" name="nps" id="nps-<%= i %>" value="<%= i %>"<%~ npsVal === i ? ' checked' : '' %>><label for="nps-<%= i %>"><%= h.fa(i) %><% if (i === 0) { %><span class="sr-only"> (<%= s.nps.lowLabel %>)</span><% } else if (i === 10) { %><span class="sr-only"> (<%= s.nps.highLabel %>)</span><% } %></label>
+<% } %></div>
+<div class="scale-legend" aria-hidden="true"><span><%= h.fa(0) %> = <%= s.nps.lowLabel %></span><span><%= s.nps.highLabel %> = <%= h.fa(10) %></span></div>
+<p class="field-error" id="nps-error" role="alert"<%~ m.nps ? '' : ' hidden' %>><%= m.nps || ui.errors.nps %></p>
+</fieldset>
+<div class="reason<%= npsVal === null ? '' : ' is-open' %>" id="reason-block">
+<label id="q2" class="question" for="reason"><%= reasonTitle %></label>
+<textarea id="reason" name="reason" rows="<%= s.reason.rows %>" maxlength="<%= s.reason.maxLength %>"<%~ m.reason ? ' aria-invalid="true"' : '' %> aria-describedby="reason-error"><%= v.reason || '' %></textarea>
+<p class="counter" id="reason-counter" aria-live="polite" hidden></p>
+<%~ err('reason') %>
+</div>
+<div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
+</section>
+
+<section class="step" data-step="4" tabindex="-1" aria-labelledby="q8">
 <fieldset class="q-block">
 <legend id="q8" class="question"><%= s.lastOrder.question %></legend>
-<div class="chips">
+<div class="chips chips-col">
 <% for (const o of s.lastOrder.options) { %><input class="sr-only" type="checkbox" name="last_order" id="lo-<%= o.id %>" value="<%= o.id %>"<%~ lo.includes(o.id) ? ' checked' : '' %>><label for="lo-<%= o.id %>"><%= o.label %></label>
 <% } %></div>
 <%~ err('last_order') %>
 </fieldset>
 <fieldset class="q-block">
-<legend id="q9" class="question"><%= s.paymentFit.question %></legend>
+<legend id="q9" class="question"><%= s.heardFrom.question %></legend>
 <div class="chips">
-<% for (const o of s.paymentFit.options) { %><input class="sr-only" type="radio" name="payment_fit" id="pf-<%= o.id %>" value="<%= o.id %>" data-clearable<%~ v.paymentFit === o.id ? ' checked' : '' %>><label for="pf-<%= o.id %>"><%= o.label %></label>
+<% for (const o of s.heardFrom.options) { %><input class="sr-only" type="radio" name="heard_from" id="hf-<%= o.id %>" value="<%= o.id %>" data-clearable<%~ v.heardFrom === o.id ? ' checked' : '' %>><label for="hf-<%= o.id %>"><%= o.label %></label>
 <% } %></div>
-<%~ err('payment_fit') %>
+<%~ err('heard_from') %>
 </fieldset>
 <div class="q-block">
 <label id="q10" class="question" for="missing_product"><%= s.missingProduct.question %></label>
@@ -70,7 +74,7 @@
 <div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="4" tabindex="-1" aria-labelledby="q11">
+<section class="step" data-step="5" tabindex="-1" aria-labelledby="q11">
 <div class="q-block">
 <label id="q11" class="question" for="free_comment"><%= s.freeComment.question %></label>
 <textarea id="free_comment" name="free_comment" rows="<%= s.freeComment.rows %>" maxlength="<%= s.freeComment.maxLength %>" placeholder="<%= s.freeComment.placeholder %>"<%~ m.free_comment ? ' aria-invalid="true"' : '' %> aria-describedby="free_comment-error"><%= v.freeComment || '' %></textarea>

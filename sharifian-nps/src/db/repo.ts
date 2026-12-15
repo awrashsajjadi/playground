@@ -6,7 +6,7 @@ import type { DB } from './db.ts';
 
 export type { FollowupStatus };
 export type ResponseKind = 'live' | 'test' | 'demo';
-export type EventType = 'view' | 'nps_selected' | 'page2_done' | 'page3_done' | 'submitted';
+export type EventType = 'view' | 'started' | 'page2_done' | 'nps_selected' | 'page3_done' | 'page4_done' | 'submitted';
 
 export interface CustomerMatch {
   id: number;
@@ -25,10 +25,10 @@ export interface Answers {
   r_consistency: number | null;
   r_ordering: number | null;
   r_sales_team: number | null;
-  r_price: number | null;
+  r_packaging: number | null;
   /** JSON array of option ids, or null when question 8 was skipped. */
   last_order: string | null;
-  payment_fit: string | null;
+  heard_from: string | null;
   missing_product: string | null;
   free_comment: string | null;
 }
@@ -102,8 +102,8 @@ export interface EventRow {
 
 const RESPONSE_COLUMNS = `
   r.id, r.mobile, r.customer_id, r.nps, r.category, r.reason,
-  r.r_quality, r.r_consistency, r.r_ordering, r.r_sales_team, r.r_price,
-  r.last_order, r.payment_fit, r.missing_product, r.free_comment, r.contact_ok, r.src, r.rep,
+  r.r_quality, r.r_consistency, r.r_ordering, r.r_sales_team, r.r_packaging,
+  r.last_order, r.heard_from, r.missing_product, r.free_comment, r.contact_ok, r.src, r.rep,
   r.duration_ms, r.created_at, r.followup_status, r.followup_note, r.followup_by, r.followup_at, r.followup_answers,
   r.theme_tags, r.featured, r.kind,
   c.name, c.company, c.city, c.province, c.customer_type, c.value_tier, c.sales_rep`;
@@ -120,12 +120,12 @@ export function createRepo(db: DB) {
     ),
     insertResponse: db.prepare<NewResponse>(`
       INSERT INTO responses (mobile, customer_id, nps, category, reason,
-        r_quality, r_consistency, r_ordering, r_sales_team, r_price,
-        last_order, payment_fit, missing_product, free_comment, contact_ok, src, rep,
+        r_quality, r_consistency, r_ordering, r_sales_team, r_packaging,
+        last_order, heard_from, missing_product, free_comment, contact_ok, src, rep,
         duration_ms, ip_hash, user_agent, created_at, followup_status, theme_tags, kind)
       VALUES (@mobile, @customer_id, @nps, @category, @reason,
-        @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_price,
-        @last_order, @payment_fit, @missing_product, @free_comment, @contact_ok, @src, @rep,
+        @r_quality, @r_consistency, @r_ordering, @r_sales_team, @r_packaging,
+        @last_order, @heard_from, @missing_product, @free_comment, @contact_ok, @src, @rep,
         @duration_ms, @ip_hash, @user_agent, @created_at, @followup_status, @theme_tags, @kind)`),
     insertDuplicate: db.prepare<[string, number, string]>(
       'INSERT INTO duplicate_attempts (mobile, nps, created_at) VALUES (?, ?, ?)',
