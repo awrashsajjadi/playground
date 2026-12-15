@@ -30,6 +30,8 @@ interface Draft {
   contactOk: boolean;
 }
 
+/** The path the app runs under, e.g. /nazar (D165); set by the server on <html data-base>. */
+const BASE = document.documentElement.getAttribute('data-base') || '';
 /** Page 1 is the welcome; the progress counts the 4 question pages after it. */
 const PAGES = 5;
 const NPS_PAGE = 3;
@@ -106,8 +108,8 @@ function init(): void {
     }
     const body = JSON.stringify({ tk, type, src, ...extra });
     try {
-      if (!(navigator.sendBeacon && navigator.sendBeacon('/api/events', body))) {
-        fetch('/api/events', { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(
+      if (!(navigator.sendBeacon && navigator.sendBeacon(`${BASE}/api/events`, body))) {
+        fetch(`${BASE}/api/events`, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(
           () => undefined,
         );
       }
@@ -361,7 +363,7 @@ function init(): void {
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timeout = window.setTimeout(() => controller?.abort(), 15000);
 
-    fetch('/api/submit', {
+    fetch(`${BASE}/api/submit`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(payload),
@@ -375,12 +377,12 @@ function init(): void {
             window.clearTimeout(timeout);
             if (res.status === 201) {
               clearDraft();
-              window.location.replace('/thanks');
+              window.location.replace(`${BASE}/thanks`);
               return;
             }
             if (res.status === 409) {
               clearDraft();
-              window.location.replace('/already');
+              window.location.replace(`${BASE}/already`);
               return;
             }
             if (res.status === 403 || body.error === 'bad_token') {

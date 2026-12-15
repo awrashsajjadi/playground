@@ -359,7 +359,8 @@ docker compose up -d --build
 | `DETRACTOR_WEBHOOK_URL` | نه | ربات بله برای هشدار فوری: امتیاز ۶ یا کمتر، یا سفارش «ناقص یا آسیب‌دیده» (D113). پیام شماره‌ی موبایل ندارد |
 | `RATE_LIMIT_PER_HOUR` | نه | پیش‌فرض ۱۰ تلاش ثبت در ساعت برای هر IP؛ `0` یعنی خاموش. برای روزهای ارسال پیامک ۳۰ بگذارید (D158) |
 | `TRUST_PROXY` | نه | پیش‌فرض `true` (لیارا). پشت Caddy مقدار `1` است (در `docker-compose.yml` تنظیم شده)، و در بسته‌ی cPanel هم `1`. اگر برنامه IP عمومی بازدیدکننده را نبیند، سقف ثبت برای هر IP خاموش می‌شود، نه برای کل سایت (D162) |
-| `SQLITE_DRIVER` | نه | `auto` (پیش‌فرض): better-sqlite3، و اگر فایل آن روی سرور بالا نیامد (glibc قدیمی)، SQLite داخلی Node 22.13+. `node` یا `better-sqlite3` یکی را اجباری می‌کند (D163) |
+| `SQLITE_DRIVER` | نه | `auto` (پیش‌فرض): روی Node 22 به بالا better-sqlite3، و اگر فایل آن بالا نیامد (glibc قدیمی)، SQLite داخلی Node؛ روی Node 20 نسخه‌ی WebAssembly. `better-sqlite3`، `node` یا `wasm` یکی را اجباری می‌کند (D163، D166) |
+| `BASE_PATH` | نه | مسیری که برنامه زیر آن اجرا می‌شود، مثل `/nazar` روی دامنه‌ی وردپرس. اگر خالی بماند، از مسیر `PUBLIC_BASE_URL` برداشته می‌شود (D165) |
 | `DATABASE_PATH` | نه | پیش‌فرض `/data/nps.db` در ایمیج |
 | `BACKUP_DIR` | نه | پیش‌فرض پوشه‌ی `backups` کنار دیتابیس |
 | `CONFIG_DIR` | نه | پوشه‌ی دیگری برای `survey.fa.json` و `themes.json` |

@@ -40,7 +40,7 @@ async function compileServer(): Promise<number> {
     const { code } = await transform(readFileSync(file, 'utf8'), {
       loader: 'ts',
       format: 'esm',
-      target: 'node22',
+      target: 'node20',
       platform: 'node',
       legalComments: 'none',
     });
@@ -61,10 +61,11 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const major = Number(process.versions.node.split('.')[0]);
-if (major < 22) {
-  console.error('Node.js ' + process.versions.node + ' is too old. In «Setup Node.js App» choose Node.js 22 or newer.');
-  console.error('نسخه‌ی Node.js قدیمی است؛ در «Setup Node.js App» نسخه‌ی ۲۲ یا جدیدتر را انتخاب کنید.');
+// Node 20.12+ (process.loadEnvFile). On Node 20 the database runs as WebAssembly (D166).
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 20 || (major === 20 && minor < 12)) {
+  console.error('Node.js ' + process.versions.node + ' is too old. In «Setup Node.js App» choose Node.js 20.12 or newer.');
+  console.error('نسخه‌ی Node.js قدیمی است؛ در «Setup Node.js App» نسخه‌ی ۲۰٫۱۲ یا جدیدتر را انتخاب کنید.');
   process.exit(1);
 }
 process.chdir(__dirname);
@@ -107,8 +108,9 @@ function settingsFile(): string {
 # رمز ورود به پنل ادمین؛ دست‌کم ۱۲ نویسه. فقط به مدیر بدهید.
 ADMIN_PASSWORD=
 
-# آدرس کامل نظرسنجی، همان زیردامنه‌ای که در cPanel ساختید (بدون / در آخر).
-PUBLIC_BASE_URL=https://nazar.sharifianshop.com
+# آدرس کامل نظرسنجی، دقیقاً همان Application URL در cPanel (بدون / در آخر).
+# برنامه مسیر /nazar را از همین آدرس می‌فهمد (D165).
+PUBLIC_BASE_URL=https://sharifianshop.com/nazar
 
 # بازه‌ی کمپین با ساعت تهران: ۲۴ آذر تا پایان ۱ دی ۱۴۰۵.
 SURVEY_OPENS_AT=${value('SURVEY_OPENS_AT')}
@@ -141,7 +143,7 @@ async function main(): Promise<void> {
   };
   writeFileSync(
     join(SERVER, 'package.json'),
-    `${JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: 'module', engines: { node: '>=22' }, dependencies: pkg.dependencies }, null, 2)}\n`,
+    `${JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: 'module', engines: { node: '>=20.12' }, dependencies: pkg.dependencies }, null, 2)}\n`,
   );
   rmSync(join(SERVER, 'package-lock.json'));
   rmSync(join(SERVER, '.npmrc'));
@@ -155,7 +157,7 @@ async function main(): Promise<void> {
   writeFileSync(join(APP, 'app.js'), startupFile());
   writeFileSync(
     join(APP, 'package.json'),
-    `${JSON.stringify({ name: 'sharifian-nps-cpanel', version: pkg.version, private: true, main: 'app.js', engines: { node: '>=22' } }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'sharifian-nps-cpanel', version: pkg.version, private: true, main: 'app.js', engines: { node: '>=20.12' } }, null, 2)}\n`,
   );
   writeFileSync(join(APP, 'settings.env'), settingsFile());
   cpSync(join(ROOT, 'DEPLOY-CPANEL.fa.md'), join(APP, 'README-cPanel.fa.md'));

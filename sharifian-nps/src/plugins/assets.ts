@@ -1,7 +1,7 @@
 // Static files served from memory under content-hashed URLs (immutable cache + pre-gzipped text).
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { extname, join, relative, sep } from 'node:path';
+import { extname, join, posix, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 
@@ -69,7 +69,8 @@ export function loadAssets(publicDir: string): Assets {
       /url\(\s*(['"]?)\/assets\/([^'")?#]+)\1\s*\)/g,
       (match, quote: string, logical: string) => {
         const target = byLogical.get(logical);
-        return target ? `url(${quote}${target.url}${quote})` : match;
+        // Relative to the stylesheet, so fonts also load when the app runs under a path such as /nazar (D165).
+        return target ? `url(${quote}${posix.relative(posix.dirname(`/assets/${file.split(sep).join("/")}`), target.url)}${quote})` : match;
       },
     );
     add(file, Buffer.from(css));

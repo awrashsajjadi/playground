@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
+import { setupBasePath } from './base-path.ts';
 
 /**
  * The only inline script: marks <html> as JS-capable before first paint (no flash of all four pages).
@@ -28,7 +29,7 @@ export const CSP = [
 
 const COMPRESSIBLE_TYPE = /^(text\/|application\/(json|javascript))/;
 
-export function setupSecurity(app: FastifyInstance, options: { production: boolean }): void {
+export function setupSecurity(app: FastifyInstance, options: { production: boolean; basePath: string }): void {
   app.addHook('onSend', async (_req, reply, payload) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'same-origin');
@@ -38,9 +39,13 @@ export function setupSecurity(app: FastifyInstance, options: { production: boole
     if (String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
       reply.header('content-security-policy', CSP);
     }
-    if (options.production) reply.header('strict-transport-security', 'max-age=15552000');
+    // HSTS covers the whole host, so under another site's path (D165) that site decides it.
+    if (options.production && !options.basePath) reply.header('strict-transport-security', 'max-age=15552000');
     return payload;
   });
+
+  // Before compression: links, redirects and the cookie path get the base path (D165).
+  if (options.basePath) setupBasePath(app, options.basePath);
 
   app.addHook('onSend', async (req, reply, payload) => {
     if (reply.getHeader('content-encoding')) return payload;

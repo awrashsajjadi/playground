@@ -19,7 +19,7 @@ vi.mock('better-sqlite3', () => ({
 const driverBefore = process.env.SQLITE_DRIVER;
 process.env.SQLITE_DRIVER = 'auto';
 const { openDb } = await import('../../src/db/db.ts');
-const { sqliteFallbackReason } = await import('../../src/db/sqlite.ts');
+const { sqliteDriver, sqliteFallbackReason } = await import('../../src/db/sqlite.ts');
 
 const dir = mkdtempSync(join(tmpdir(), 'nps-sqlite-'));
 afterAll(() => {
@@ -31,9 +31,11 @@ afterAll(() => {
 describe('SQLite fallback to node:sqlite (D163)', () => {
   it('opens and migrates the database when the native addon fails to load, and says why', () => {
     const db = openDb(join(dir, 'a.db'));
-    expect(sqliteFallbackReason()).toContain('GLIBC_2.34');
+    // Node 22+: the addon failed to load; Node 20: better-sqlite3 13 is not even tried (D166).
+    expect(sqliteFallbackReason()).toMatch(Number(process.versions.node.split('.')[0]) < 22 ? /older than 22/ : /GLIBC_2\.34/);
     expect(db.pragma('user_version', { simple: true })).toBe(3);
-    expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+    // The WebAssembly build has no shared memory for WAL and keeps the rollback journal; fine for one process.
+    expect(db.pragma('journal_mode', { simple: true })).toBe(sqliteDriver() === 'wasm' ? 'delete' : 'wal');
     db.close();
   });
 

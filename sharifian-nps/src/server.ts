@@ -3,7 +3,7 @@ import { networkInterfaces } from 'node:os';
 import { buildApp, productionLogger } from './app.ts';
 import { ConfigError, loadConfig, loadDotEnv, type AppConfig } from './config.ts';
 import { openDb } from './db/db.ts';
-import { sqliteFallbackReason } from './db/sqlite.ts';
+import { sqliteDriver, sqliteFallbackReason } from './db/sqlite.ts';
 import { KEEP_DAILY, startDailyBackups } from './services/backup.ts';
 
 /** Development only: where to open the app, including this computer's LAN address for testing on a phone. */
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
     logger: config.env === 'production' ? productionLogger() : { level: 'info' },
   });
   const fallback = sqliteFallbackReason();
-  if (fallback) app.log.warn({ reason: fallback }, 'better-sqlite3 could not load; using the built-in node:sqlite (D163)');
+  if (fallback) app.log.warn({ reason: fallback, driver: sqliteDriver() }, `SQLite driver: ${sqliteDriver()} instead of better-sqlite3 (D163, D166)`);
   // In development the warnings go straight to the console so they always print before the address banner.
   for (const warning of config.warnings) {
     if (config.env === 'development') console.warn(`⚠ ${warning}`);

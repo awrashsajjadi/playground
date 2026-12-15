@@ -66,6 +66,8 @@ export interface AppConfig {
   opensAt: Date;
   closesAt: Date;
   publicBaseUrl: string;
+  /** URL path the app lives under, e.g. "/nazar" on a WordPress domain (D165); "" at a domain's root. */
+  basePath: string;
   webhookUrl: string | null;
   rateLimitPerHour: number;
   trustProxy: boolean | number | string;
@@ -351,7 +353,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, nowMs = Date.no
 
   const publicBaseUrl = (env.PUBLIC_BASE_URL?.trim() || (prod ? '' : `http://localhost:${port}`)).replace(/\/+$/, '');
   if (!publicBaseUrl) errors.push('PUBLIC_BASE_URL تنظیم نشده است.');
-  else if (!/^https?:\/\/[^/\s]+$/.test(publicBaseUrl)) errors.push('PUBLIC_BASE_URL باید فقط دامنه باشد، مثل https://nazar.sharifianshop.com');
+  else if (!/^https?:\/\/[^/\s]+(\/[A-Za-z0-9._~-]+)*$/.test(publicBaseUrl)) {
+    errors.push('PUBLIC_BASE_URL باید آدرس کامل باشد، مثل https://sharifianshop.com/nazar یا https://nazar.sharifianshop.com');
+  }
+  // The app's path: BASE_PATH, or else the path of PUBLIC_BASE_URL (https://sharifianshop.com/nazar → /nazar).
+  let basePath = env.BASE_PATH?.trim() ?? '';
+  if (!basePath && /^https?:\/\/[^/\s]+\//.test(publicBaseUrl)) basePath = new URL(publicBaseUrl).pathname;
+  basePath = basePath.replace(/\/+$/, '');
+  if (basePath && !/^(\/[A-Za-z0-9._~-]+)+$/.test(basePath)) errors.push('BASE_PATH باید مثل /nazar باشد.');
 
   const webhookUrl = env.DETRACTOR_WEBHOOK_URL?.trim() || null;
   if (webhookUrl && !/^https?:\/\//.test(webhookUrl)) errors.push('DETRACTOR_WEBHOOK_URL باید با http یا https شروع شود.');
@@ -384,6 +393,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, nowMs = Date.no
     opensAt,
     closesAt,
     publicBaseUrl,
+    basePath,
     webhookUrl,
     rateLimitPerHour,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),

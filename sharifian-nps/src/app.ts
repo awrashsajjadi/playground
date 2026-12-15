@@ -9,6 +9,7 @@ import type { DB } from './db/db.ts';
 import { createRepo } from './db/repo.ts';
 import { loadAssets, setupAssets, type Assets } from './plugins/assets.ts';
 import { setupAuth } from './plugins/auth.ts';
+import { stripBasePath } from './plugins/base-path.ts';
 import { setupSecurity } from './plugins/security.ts';
 import { setupViews } from './plugins/views.ts';
 import { adminRoutes } from './routes/admin.ts';
@@ -63,6 +64,8 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
     // A number means "trust that many proxy hops" (same semantics as proxy-addr).
     trustProxy: typeof trust === 'number' ? (_address: string, hop: number) => hop < trust : trust,
     bodyLimit: 64 * 1024,
+    // Under a path of another site (D165) the web server may pass /nazar/… through: the routes are the same.
+    rewriteUrl: (req) => stripBasePath(req.url ?? '/', config.basePath),
   });
 
   const ctx: AppContext = {
@@ -96,7 +99,7 @@ export async function buildApp(options: BuildOptions): Promise<FastifyInstance> 
     done(null, body);
   });
 
-  setupSecurity(app, { production: config.env === 'production' });
+  setupSecurity(app, { production: config.env === 'production', basePath: config.basePath });
   setupAssets(app, ctx.assets);
   setupViews(app, ctx);
   setupAuth(app, { secret: config.sessionSecret, now });

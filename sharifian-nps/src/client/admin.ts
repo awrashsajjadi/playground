@@ -1,6 +1,9 @@
 // Admin panel helpers: CSV import preview/commit, copy buttons, confirmation prompts.
 import { faDigits } from '../core/fa.ts';
 
+/** The path the app runs under, e.g. /nazar (D165); set by the server on <html data-base>. */
+const BASE = document.documentElement.getAttribute('data-base') || '';
+
 const csrf = (): string => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -96,7 +99,7 @@ function initImport(): void {
     if (!file) return;
     previewBtn.disabled = true;
     try {
-      const res = await upload('/admin/import/preview', file);
+      const res = await upload(`${BASE}/admin/import/preview`, file);
       const data = (await res.json()) as Preview;
       if (!data.ok) {
         show(el('p', data.message ?? 'خطا در خواندن فایل.', 'banner banner-danger'));
@@ -145,7 +148,7 @@ function initImport(): void {
           commit.disabled = true;
           commit.textContent = 'در حال ورود…';
           try {
-            const r = await upload('/admin/import/commit', file);
+            const r = await upload(`${BASE}/admin/import/commit`, file);
             const done = (await r.json()) as CommitResult;
             if (!done.ok) {
               show(el('p', done.message ?? 'ورود انجام نشد.', 'banner banner-danger'));

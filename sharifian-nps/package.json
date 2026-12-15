@@ -26,7 +26,8 @@
   "dependencies": {
     "better-sqlite3": "13.0.3",
     "eta": "4.6.0",
-    "fastify": "5.12.8"
+    "fastify": "5.12.8",
+    "node-sqlite3-wasm": "0.8.61"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
