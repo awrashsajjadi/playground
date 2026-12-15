@@ -58,10 +58,10 @@ export function exportRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/admin/export/non-respondents.csv', { preHandler: guard }, async (_req, reply) => {
-    const header = ['موبایل', 'نام', 'شرکت', 'شهر', 'استان', 'نوع مشتری', 'سطح', 'کارشناس فروش', 'لینک شخصی (پیامک)', 'نوع داده'];
+    const header = ['موبایل', 'نام', 'شرکت', 'شهر', 'استان', 'نوع مشتری', 'سطح', 'کارشناس فروش', 'لینک پیامک یادآوری', 'نوع داده'];
     const rows = repo.nonRespondents().map((c): CsvValue[] => [
       c.mobile, c.name, c.company, c.city, c.province, c.customer_type, c.value_tier, c.sales_rep,
-      surveyLink(config.publicBaseUrl, 'sms', c.sales_rep), c.is_demo ? KIND_LABELS.demo : KIND_LABELS.live,
+      surveyLink(config.publicBaseUrl, 'sms2', c.sales_rep), c.is_demo ? KIND_LABELS.demo : KIND_LABELS.live,
     ]);
     return send(reply, 'non-respondents', [header, ...rows]);
   });

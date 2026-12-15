@@ -270,11 +270,11 @@ describe('exports', () => {
     expect(lines[2]).toContain(',09122222222,5,منتقد,,,,,,,,,,دیر رسید,ارسال و تحویل,خیر,');
   });
 
-  it('non-respondents.csv lists customers without a response, with a personal SMS link', async () => {
+  it('non-respondents.csv lists customers without a response, with the reminder-SMS link (channel sms2)', async () => {
     const auth = await seed();
     const lines = csvLines((await download('/admin/export/non-respondents.csv', auth.cookie)).body);
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe('09123333333,نادر,,,,,B,,https://nazar.example.com/?src=sms,واقعی');
+    expect(lines[1]).toBe('09123333333,نادر,,,,,B,,https://nazar.example.com/?src=sms2,واقعی');
   });
 
   it('followups.csv: the whole call queue — open calls, detractors first, tier A first; overdue after 48h', async () => {
