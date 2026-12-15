@@ -146,30 +146,30 @@ npm run test:load   → p95 فرم 38ms، p95 ثبت 42ms، 0 خطا
 
 | صفحه ۱ | صفحه ۱ بعد از نمره (عنوان خنثی) | صفحه ۲: نمره‌های ۱ تا ۵ (قیمت خالی) |
 |---|---|---|
-| ![](screenshots/01-page1-android360.png) | ![](screenshots/02-page1-reason-android360.png) | ![](screenshots/03-page2-android360.png) |
+| ![](archive/screenshots-v2-4pages/01-page1-android360.png) | ![](archive/screenshots-v2-4pages/02-page1-reason-android360.png) | ![](archive/screenshots-v2-4pages/03-page2-android360.png) |
 
 | صفحه ۳: سفارش آخر، پرداخت، محصول | صفحه ۴: حرف آخر، موبایل، اجازه‌ی تماس | تشکر |
 |---|---|---|
-| ![](screenshots/04-page3-android360.png) | ![](screenshots/05-page4-android360.png) | ![](screenshots/06-thanks-android360.png) |
+| ![](archive/screenshots-v2-4pages/04-page3-android360.png) | ![](archive/screenshots-v2-4pages/05-page4-android360.png) | ![](screenshots/06-thanks-android360.png) |
 
 ### iPhone 12: نمره‌ی ۹، موبایل با ارقام فارسی
 
 | صفحه ۱ | عنوان مروج | صفحه ۲ |
 |---|---|---|
-| ![](screenshots/01-page1-iphone12.png) | ![](screenshots/02-page1-reason-iphone12.png) | ![](screenshots/03-page2-iphone12.png) |
+| ![](archive/screenshots-v2-4pages/01-page1-iphone12.png) | ![](archive/screenshots-v2-4pages/02-page1-reason-iphone12.png) | ![](archive/screenshots-v2-4pages/03-page2-iphone12.png) |
 
 | صفحه ۳ | صفحه ۴ | تشکر |
 |---|---|---|
-| ![](screenshots/04-page3-iphone12.png) | ![](screenshots/05-page4-iphone12.png) | ![](screenshots/06-thanks-iphone12.png) |
+| ![](archive/screenshots-v2-4pages/04-page3-iphone12.png) | ![](archive/screenshots-v2-4pages/05-page4-iphone12.png) | ![](screenshots/06-thanks-iphone12.png) |
 
 ### حالت‌های دیگر فرم
 
 | موبایل نادرست | بدون JavaScript (هر ۴ صفحه زیر هم) | قبل از شروع کمپین | بعد از پایان |
 |---|---|---|---|
-| ![](screenshots/07-page4-error-android360.png) | ![](screenshots/09-no-javascript-android360.png) | ![](screenshots/10-not-open-android360.png) | ![](screenshots/11-closed-android360.png) |
+| ![](archive/screenshots-v2-4pages/07-page4-error-android360.png) | ![](screenshots/09-no-javascript-android360.png) | ![](screenshots/10-not-open-android360.png) | ![](screenshots/11-closed-android360.png) |
 
 صفحه‌ی «به‌زودی» تاریخ واقعی کمپین را نشان می‌دهد: یکشنبه ۲۲ آذر ۱۴۰۵، ساعت ۸:۰۰.
-روی دسکتاپ هم [عنوان منتقد و مقیاس یک‌ردیفه](screenshots/08-page1-detractor-desktop.png) را ببینید.
+روی دسکتاپ هم [عنوان منتقد و مقیاس یک‌ردیفه](archive/screenshots-v2-4pages/08-page1-detractor-desktop.png) را ببینید.
 
 ### صفحه‌ی ثبت تماس (فاز ۲، داده‌ی دمو)
 

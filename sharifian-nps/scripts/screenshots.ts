@@ -165,7 +165,7 @@ async function dashboardShots(browser: Browser): Promise<void> {
   await page.goto(`${server.url}/admin/dashboard`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600); // charts draw
   await shot(page, '20-dashboard-desktop', true);
-  // «چرا؟» on its own: factor means, the matrix, shipping and payment.
+  // «چرا؟» on its own: factor means, the matrix, shipping and the source question.
   await page.locator('#why + .cols').screenshot({ path: join(OUT, '26-why-desktop.png') });
   console.log('  ✓ 26-why-desktop.png');
   await page.goto(`${server.url}/admin/report`, { waitUntil: 'networkidle' });
@@ -227,28 +227,30 @@ async function main(): Promise<void> {
     }
 
     console.log('other form states');
-    // A wrong mobile on page 4: the message sits under the field.
+    // A wrong mobile on page 5: the message sits under the field.
     const errCtx = await browser.newContext({ ...android360, locale: 'fa-IR', reducedMotion: 'reduce' });
     const ep = await errCtx.newPage();
     await ep.goto(`${server.url}/?src=wa`, { waitUntil: 'networkidle' });
+    for (const n of [2, 3]) await nextPage(ep, n);
     await ep.click('label[for="nps-3"]');
-    for (const n of [2, 3, 4]) await nextPage(ep, n);
+    for (const n of [4, 5]) await nextPage(ep, n);
     await ep.fill('#mobile', '0912 123');
     await ep.click('[data-submit]');
     await ep.waitForSelector('#mobile-error', { state: 'visible' });
-    await shot(ep, '07-page4-error-android360', true);
+    await shot(ep, '07-page5-error-android360', true);
     await errCtx.close();
 
     // The detractor title on desktop, where the 0–10 scale is a single row.
     const desktop = await browser.newContext({ viewport: { width: 1280, height: 820 }, locale: 'fa-IR', reducedMotion: 'reduce' });
     const dp = await desktop.newPage();
     await dp.goto(`${server.url}/?src=bale`, { waitUntil: 'networkidle' });
+    for (const n of [2, 3]) await nextPage(dp, n);
     await dp.click('label[for="nps-3"]');
     await dp.waitForSelector('#reason-block', { state: 'visible' });
-    await shot(dp, '08-page1-detractor-desktop');
+    await shot(dp, '08-page3-detractor-desktop');
     await desktop.close();
 
-    // Without JavaScript: all four pages on one page, classic POST.
+    // Without JavaScript: all five pages on one page, classic POST.
     const nojs = await browser.newContext({ ...android360, javaScriptEnabled: false });
     const np = await nojs.newPage();
     await np.goto(`${server.url}/`, { waitUntil: 'networkidle' });
