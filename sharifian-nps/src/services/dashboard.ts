@@ -23,7 +23,8 @@ export const CHART_COLORS = {
   passive: '#8c877e',
   promoter: '#1f6f3a',
   series: '#1f6f3a',
-  funnel: ['#a6cfb1', '#7fb58f', '#4f9a66', '#2b7a44', '#155c2e'],
+  /** One step per funnel stage (FUNNEL_KEYS, 7 since D157): light to dark green, evenly spaced in OKLab. */
+  funnel: ['#a6cfb1', '#8ebb9a', '#77a783', '#60946d', '#498158', '#316e43', '#155c2e'],
   grid: '#ebe6dd',
   axis: '#cfc8bc',
   text: '#1c1917',
@@ -211,7 +212,11 @@ export function loadDashboard(ctx: AppContext, query: Record<string, unknown>) {
     histogram: hist.map((count, score) => ({ score, count, category: categoryOf(score) })),
     trend: trend.map((p) => ({ ...p, label: faDayMonth(`${p.day}T12:00:00+03:30`) })),
     channels: groupNps(rows, (r) => r.src, (k) => survey.channels[k] ?? k),
-    funnel: funnel(funnelEvents).map((s) => ({ ...s, label: FUNNEL_LABELS[s.key] ?? s.key })),
+    funnel: funnel(funnelEvents).map((s, i) => ({
+      ...s,
+      label: FUNNEL_LABELS[s.key] ?? s.key,
+      color: CHART_COLORS.funnel[i] ?? CHART_COLORS.series,
+    })),
     dropouts: (() => {
       const x = dropouts(funnelEvents);
       return { ...x, byStep: x.byStep.map((b) => ({ ...b, label: DROPOUT_LABELS[b.key] ?? b.key })) };

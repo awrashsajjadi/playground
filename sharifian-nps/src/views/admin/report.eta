@@ -2,7 +2,8 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<%/* The sheet is A4 (210mm ≈ 794px): phones show the whole page zoomed out, like a PDF preview, instead of scrolling sideways. Print ignores this. */%>
+<meta name="viewport" content="width=840">
 <title>گزارش NPS | <%= it.survey.brand.name %></title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="<%= h.asset('img/favicon.svg') %>" type="image/svg+xml">

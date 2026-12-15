@@ -1,4 +1,4 @@
-// Public routes: the 4-page form, submission API, funnel events and result pages.
+// Public routes: the 5-page form (welcome + 4 question pages), submission API, funnel events and result pages.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { surveyState } from '../config.ts';
 import { RATING_KEYS } from '../core/answers.ts';

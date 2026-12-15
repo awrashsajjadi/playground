@@ -163,6 +163,11 @@ describe('GET /admin/dashboard', () => {
       expect(res.body, marker).toContain(marker);
     }
     expect(res.body.match(/class="nps-table"/g)).toHaveLength(7); // channels + shipping groups + source groups + 4 segments
+    // Every funnel stage has its own fill color (7 since D157), and no value leaks into the page as undefined/NaN.
+    const fills = [...res.body.matchAll(/class="f-fill" style="width:[\d.]+%;background:(#[0-9a-f]{6})"/g)].map((m) => m[1]);
+    expect(fills).toHaveLength(7);
+    expect(new Set(fills).size).toBe(7);
+    expect(res.body).not.toMatch(/\bundefined\b|\bNaN\b/);
     expect(res.body).toContain('نمونه کم — قابل اتکا نیست');
     const data = JSON.parse(/<script type="application\/json" id="dash-data">(.*?)<\/script>/s.exec(res.body)![1]!);
     expect(data.histogram.counts.reduce((a: number, b: number) => a + b, 0)).toBe(180);

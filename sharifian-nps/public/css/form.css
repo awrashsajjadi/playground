@@ -98,9 +98,9 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .intro p { margin: 0; }
 
 /* Welcome page (D157): bigger logo, the intro as the page's text, one «شروع» button; no progress yet. */
-.on-welcome .brand { padding-top: 12vh; }
-.on-welcome .brand img { height: 100px; }
-.on-welcome .progress, .on-welcome .page-count { visibility: hidden; }
+.js.on-welcome .brand { padding-top: 12vh; }
+.js.on-welcome .brand img { height: 100px; }
+.js.on-welcome .progress, .js.on-welcome .page-count { visibility: hidden; }
 .welcome .intro { margin: 22px 0 8px; color: var(--text); font-size: 18px; line-height: 1.9; }
 .welcome .intro p + p { margin-top: 6px; color: var(--muted); font-size: 16px; }
 .js .nav-start.js-only { justify-content: center; }

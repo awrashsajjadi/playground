@@ -68,9 +68,9 @@
 <h2>قیف تکمیل فرم</h2>
 <p class="muted small">فقط فیلتر تاریخ و کانال روی قیف اعمال می‌شود؛ رویدادها داده‌ی مشتری ندارند.</p>
 <ol class="funnel">
-<% d.funnel.forEach((step, i) => { %><li>
+<% d.funnel.forEach((step) => { %><li>
 <span class="f-label"><%= step.label %></span>
-<span class="f-track" aria-hidden="true"><span class="f-fill" style="width:<%= ((step.ofFirst ?? 0) * 100).toFixed(1) %>%;background:<%= d.chart.colors.funnel[i] %>"></span></span>
+<span class="f-track" aria-hidden="true"><span class="f-fill" style="width:<%= ((step.ofFirst ?? 0) * 100).toFixed(1) %>%;background:<%= step.color %>"></span></span>
 <span class="f-count"><%= h.faNumber(step.count) %></span>
 <span class="f-note"><%= step.ofFirst === null ? '' : h.faPercent(step.ofFirst) + ' از بازدید' %><% if (step.dropFromPrev !== null) { %> · ریزش <%= h.faPercent(Math.max(0, step.dropFromPrev)) %><% } %></span>
 </li><% }) %>
