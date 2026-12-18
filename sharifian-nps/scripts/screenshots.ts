@@ -106,32 +106,38 @@ async function surveyFlow(browser: Browser, server: RunningServer, f: Flow) {
   await nextPage(page, 2);
   await page.click(`label[for="lp-${f.lastPurchase}"]`);
   if (f.lapsedReason) await page.fill('#lapsed_reason', f.lapsedReason);
-  for (const [key, n] of Object.entries(f.ratings)) await page.click(`label[for="${key}-${n}"]`);
-  await shot(page, `02-page2-${f.device}`, true);
+  await shot(page, `02-page2-purchase-${f.device}`, true);
 
-  await nextPage(page, 3);
+  // One star rating per page (pages 3–7).
+  let n = 3;
+  for (const key of ['r_quality', 'r_consistency', 'r_ordering', 'r_sales_team', 'r_packaging']) {
+    await nextPage(page, n);
+    const stars = f.ratings[key];
+    if (stars) await page.click(`label[for="${key}-${stars}"]`);
+    if (key === 'r_quality') await shot(page, `03-page3-stars-${f.device}`, true);
+    n++;
+  }
+
+  await nextPage(page, 8);
   await page.click(`label[for="nps-${f.nps}"]`);
-  await page.waitForSelector('#reason-block', { state: 'visible' });
-  await page.fill('#reason', f.reason);
-  await shot(page, `03-page3-reason-${f.device}`, true);
+  await shot(page, `04-page8-score-${f.device}`, true);
 
-  await nextPage(page, 4);
+  await nextPage(page, 9);
   for (const id of f.lastOrder) await page.click(`label[for="lo-${id}"]`);
   await page.click(`label[for="hf-${f.heardFrom}"]`);
-  if (f.missingProduct) await page.fill('#missing_product', f.missingProduct);
-  await shot(page, `04-page4-${f.device}`, true);
+  await shot(page, `05-page9-order-${f.device}`, true);
 
-  await nextPage(page, 5);
+  await nextPage(page, 10);
   if (f.freeComment) await page.fill('#free_comment', f.freeComment);
   await page.fill('#mobile', f.mobile);
   await page.check('#consent input');
-  await shot(page, `05-page5-${f.device}`, true);
+  await shot(page, `06-page10-last-${f.device}`, true);
 
   // The server rejects submissions made within 5 s of rendering the form (anti-spam).
   await page.waitForTimeout(Math.max(0, loadedAt + 5300 - Date.now()));
   await page.click('[data-submit]');
   await page.waitForURL('**/thanks');
-  await shot(page, `06-thanks-${f.device}`, true);
+  await shot(page, `07-thanks-${f.device}`, true);
 
   await context.close();
   return { formBytes, external, scrollWidth, innerWidth };
@@ -238,34 +244,33 @@ async function main(): Promise<void> {
     const errCtx = await browser.newContext({ ...android360, locale: 'fa-IR', reducedMotion: 'reduce' });
     const ep = await errCtx.newPage();
     await ep.goto(`${server.url}/?src=wa`, { waitUntil: 'networkidle' });
-    for (const n of [2, 3]) await nextPage(ep, n);
+    for (let n = 2; n <= 8; n++) await nextPage(ep, n);
     await ep.click('label[for="nps-3"]');
-    for (const n of [4, 5]) await nextPage(ep, n);
+    for (const n of [9, 10]) await nextPage(ep, n);
     await ep.fill('#mobile', '0912 123');
     await ep.click('[data-submit]');
     await ep.waitForSelector('#mobile-error', { state: 'visible' });
-    await shot(ep, '07-page5-error-android360', true);
+    await shot(ep, '08-page10-error-android360', true);
     await errCtx.close();
 
     // The detractor title on desktop, where the 0–10 scale is a single row.
     const desktop = await browser.newContext({ viewport: { width: 1280, height: 820 }, locale: 'fa-IR', reducedMotion: 'reduce' });
     const dp = await desktop.newPage();
     await dp.goto(`${server.url}/?src=bale`, { waitUntil: 'networkidle' });
-    for (const n of [2, 3]) await nextPage(dp, n);
-    await dp.click('label[for="nps-3"]');
-    await dp.waitForSelector('#reason-block', { state: 'visible' });
-    await shot(dp, '08-page3-detractor-desktop');
+    for (let n = 2; n <= 5; n++) await nextPage(dp, n);
+    await dp.click('label[for="r_ordering-4"]');
+    await shot(dp, '09-stars-desktop');
     await desktop.close();
 
     // Without JavaScript: all five pages on one page, classic POST.
     const nojs = await browser.newContext({ ...android360, javaScriptEnabled: false });
     const np = await nojs.newPage();
     await np.goto(`${server.url}/`, { waitUntil: 'networkidle' });
-    await shot(np, '09-no-javascript-android360', true);
+    await shot(np, '10-no-javascript-android360', true);
     await nojs.close();
 
-    await stateShot(browser, upcomingWindow(), '10-not-open-android360');
-    await stateShot(browser, PAST, '11-closed-android360');
+    await stateShot(browser, upcomingWindow(), '11-not-open-android360');
+    await stateShot(browser, PAST, '12-closed-android360');
 
     console.log('admin');
     const admin = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fa-IR', reducedMotion: 'reduce' });

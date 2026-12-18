@@ -158,7 +158,7 @@ describe('GET /admin/dashboard', () => {
     for (const marker of [
       'class="segbar"', 'id="ch-hist"', 'id="ch-nps"', 'id="ch-daily"', 'عملکرد کانال‌ها', 'class="funnel"',
       'id="ch-themes"', 'NPS به تفکیک سگمنت', 'id="comments"', 'id="followups"', 'id="dash-data"',
-      'زدن «شروع»', 'رد شدن از نمره‌ها', 'رد شدن از صفحه‌ی امتیاز', 'رد شدن از صفحه‌ی ۴', 'دلیل امتیاز:', 'حرف آخر:', 'ثبت تماس',
+      'زدن «شروع»', 'تمام کردن آخرین خرید و ستاره‌ها', 'رد شدن از صفحه‌ی امتیاز', 'رد شدن از صفحه‌ی ارسال و آشنایی', 'دلیل امتیاز:', 'حرف آخر:', 'ثبت تماس',
     ]) {
       expect(res.body, marker).toContain(marker);
     }

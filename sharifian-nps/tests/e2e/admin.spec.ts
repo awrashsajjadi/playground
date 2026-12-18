@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loginAdmin, nextPage, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
+import { PAGE, loginAdmin, nextPage, pickScore, rate, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
 
 test.skip(({ isMobile }) => isMobile, 'admin flows run on the desktop project');
 
@@ -11,13 +11,15 @@ test('a new answer shows up on the dashboard, and a call is logged on the call p
   const form = await customer.newPage();
   await form.goto('/?src=bale');
   await nextPage(form); // «شروع»
-  await form.click('label[for="r_consistency-1"]');
-  await nextPage(form);
+  await nextPage(form); // «آخرین خرید»
+  await nextPage(form); // the first star page is skipped…
+  await rate(form, 'r_consistency', 1); // …and the second one gets one star
+  for (let n = PAGE.firstRating + 1; n < PAGE.score; n++) await nextPage(form);
   await pickScore(form, 1);
-  await form.fill('#reason', `${marker} جنس خراب رسید`);
   await nextPage(form);
   await form.click('label[for="lo-damaged_incomplete"]');
   await nextPage(form);
+  await form.fill('#free_comment', `${marker} جنس خراب رسید`);
   await form.fill('#mobile', mobile);
   await form.check('#consent input');
   await waitPastMinimumFillTime(form);

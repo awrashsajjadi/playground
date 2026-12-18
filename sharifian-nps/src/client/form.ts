@@ -1,18 +1,17 @@
-// Survey form enhancement: a welcome page and 4 question pages (D157), question 2 under the score with a title that
-// follows it, 1–5 ratings that a second tap clears, question-8 chips that exclude each other, draft, funnel events
-// and a JSON submit.
+// Survey form enhancement: a welcome page, then one question per page for «آخرین خرید» and each of the five
+// 1–5 star ratings (D168), the score, order and source, and a last page with one text box and the mobile. A thick
+// segmented progress bar shows every step; stars and chips that a second tap clears, question-8 chips that exclude
+// each other, draft, funnel events and a JSON submit.
 // Without this script the server-rendered single-page form still works (classic POST).
 import { faDigits } from '../core/fa.ts';
 import { normalizeMobile } from '../core/mobile.ts';
 
 interface ClientConfig {
-  titles: { promoter: string; passive: string; detractor: string };
-  fallbackTitle: string;
   progress: string;
   errors: { nps: string; mobile: string; network: string };
   submit: string;
   submitting: string;
-  limits: { reason: number; free_comment: number; lapsed_reason: number };
+  limits: { free_comment: number; lapsed_reason: number };
   /** «آخرین خرید» answers that open the «why» box (D167). */
   lapsedIds: string[];
   lastOrder: { id: string; exclusive: boolean; group: string | null }[];
@@ -23,27 +22,18 @@ interface ClientConfig {
 interface Draft {
   page: number;
   nps: string | null;
-  reason: string;
   ratings: Record<string, string | null>;
   lastOrder: string[];
   heardFrom: string | null;
   lastPurchase: string | null;
   lapsedReason: string;
-  missingProduct: string;
   freeComment: string;
   contactOk: boolean;
 }
 
 /** The path the app runs under, e.g. /nazar (D165); set by the server on <html data-base>. */
 const BASE = document.documentElement.getAttribute('data-base') || '';
-/** Page 1 is the welcome; the progress counts the 4 question pages after it. */
-const PAGES = 5;
-const NPS_PAGE = 3;
-const DRAFT_KEY = 'sharifian-nps-draft-v3';
-/** The page each server-side field error belongs to (mirrors FIELD_PAGE in services/submit.ts). */
-const FIELD_PAGE: Record<string, number> = {
-  ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
-};
+const DRAFT_KEY = 'sharifian-nps-draft-v4';
 
 function readDraft(): Draft | null {
   try {
@@ -83,18 +73,22 @@ function init(): void {
   const $ = <T extends Element>(selector: string) => form.querySelector<T>(selector);
   const all = <T extends Element>(selector: string) => Array.prototype.slice.call(form.querySelectorAll(selector)) as T[];
   const steps = all<HTMLElement>('.step');
-  const bar = document.querySelector<HTMLElement>('.progress-bar');
-  const pageCount = $<HTMLElement>('#page-count');
+  const PAGES = steps.length;
+  // The page a field lives on, read from the page itself so it can never drift from the template.
+  const pageOf = (name: string): number => {
+    const input = name === 'ratings' ? $<HTMLElement>('input[name^="r_"]') : $<HTMLElement>(`[name="${name}"]`);
+    return Number(input?.closest('.step')?.getAttribute('data-step')) || PAGES;
+  };
+  const NPS_PAGE = pageOf('nps');
+  const segments = Array.prototype.slice.call(document.querySelectorAll('.progress-seg')) as HTMLElement[];
+  const pageCount = document.getElementById('page-count');
+  const pct = document.getElementById('progress-pct');
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
   const tk = field('tk')?.value ?? '';
   const src = field('src')?.value ?? 'direct';
   const rep = field('rep')?.value ?? '';
-  const title2 = $<HTMLElement>('#q2');
-  const reasonBlock = $<HTMLElement>('#reason-block');
   const lapsedBlock = $<HTMLElement>('#lapsed-block');
   const lapsed = $<HTMLTextAreaElement>('#lapsed_reason');
-  const reason = $<HTMLTextAreaElement>('#reason');
-  const missing = $<HTMLInputElement>('#missing_product');
   const free = $<HTMLTextAreaElement>('#free_comment');
   const mobile = $<HTMLInputElement>('#mobile');
   const consent = $<HTMLInputElement>('input[name="contact_ok"]');
@@ -141,13 +135,11 @@ function init(): void {
     writeDraft({
       page: current,
       nps: radioValue('nps'),
-      reason: reason?.value ?? '',
       ratings,
       lastOrder: lastOrder(),
       heardFrom: radioValue('heard_from'),
       lastPurchase: radioValue('last_purchase'),
       lapsedReason: lapsed?.value ?? '',
-      missingProduct: missing?.value ?? '',
       freeComment: free?.value ?? '',
       contactOk: !!consent?.checked,
     });
@@ -160,16 +152,6 @@ function init(): void {
   };
   const hide = (el: HTMLElement | null) => {
     if (el) el.hidden = true;
-  };
-
-  // Question 2 sits under the score on page 3 and appears once a score is chosen; its title follows the score.
-  const updateReason = () => {
-    const s = nps();
-    if (title2) {
-      title2.textContent =
-        s === null ? cfg.fallbackTitle : s >= 9 ? cfg.titles.promoter : s >= 7 ? cfg.titles.passive : cfg.titles.detractor;
-    }
-    if (reasonBlock && s !== null) reasonBlock.classList.add('is-open');
   };
 
   // «چرا این مدت طولانی از ما خرید نکردی؟!» opens under «آخرین خرید» for six months or more (D167). Its text is
@@ -187,15 +169,24 @@ function init(): void {
     else hide(out);
   };
 
+  // The thick segmented bar (D168): one block per question page, filled up to the page being answered, with
+  // «۳ از ۹» and the percentage beside it. The welcome page has none.
+  const paint = () => {
+    const total = PAGES - 1;
+    const done = current - 1;
+    document.documentElement.classList.toggle('on-welcome', current === 1);
+    if (pageCount) pageCount.textContent = current === 1 ? '' : cfg.progress.replace('{current}', faDigits(done)).replace('{total}', faDigits(total));
+    if (pct) pct.textContent = current === 1 ? '' : `${faDigits(Math.round((done / total) * 100))}٪`;
+    segments.forEach((seg, i) => {
+      seg.classList.toggle('is-done', i < done - 1);
+      seg.classList.toggle('is-current', i === done - 1);
+    });
+  };
+
   const go = (n: number, focus = true) => {
     current = Math.max(1, Math.min(PAGES, n));
     for (const step of steps) step.classList.toggle('is-active', Number(step.getAttribute('data-step')) === current);
-    document.documentElement.classList.toggle('on-welcome', current === 1);
-    if (bar) bar.style.width = `${((current - 1) / (PAGES - 1)) * 100}%`;
-    if (pageCount) {
-      pageCount.textContent =
-        current === 1 ? '' : cfg.progress.replace('{current}', faDigits(current - 1)).replace('{total}', faDigits(PAGES - 1));
-    }
+    paint();
     save();
     if (focus) {
       window.scrollTo(0, 0);
@@ -204,15 +195,15 @@ function init(): void {
   };
 
   const next = () => {
-    if (current === NPS_PAGE && nps() === null) {
+    const step = steps[current - 1];
+    if (step?.getAttribute('data-requires') === 'nps' && nps() === null) {
       show(errorOf('nps'), cfg.errors.nps);
       $<HTMLInputElement>('input[name="nps"]')?.focus();
       return;
     }
-    if (current === 1) track('started');
-    if (current === 2) track('page2_done');
-    if (current === 3) track('page3_done');
-    if (current === 4) track('page4_done');
+    // Each page names the funnel step it completes (data-track); no page counts are written here (D168).
+    const event = step?.getAttribute('data-track');
+    if (event) track(event);
     go(current + 1);
   };
 
@@ -221,7 +212,6 @@ function init(): void {
   const serverPage = Number(form.getAttribute('data-start-page')) || 1;
   if (draft && nps() === null) {
     if (draft.nps !== null) setChecked('nps', draft.nps);
-    if (reason && draft.reason) reason.value = draft.reason;
     for (const key of cfg.ratingKeys) {
       const value = draft.ratings?.[key];
       if (value) setChecked(key, value);
@@ -230,16 +220,13 @@ function init(): void {
     if (draft.heardFrom) setChecked('heard_from', draft.heardFrom);
     if (draft.lastPurchase) setChecked('last_purchase', draft.lastPurchase);
     if (lapsed && draft.lapsedReason) lapsed.value = draft.lapsedReason;
-    if (missing && draft.missingProduct) missing.value = draft.missingProduct;
     if (free && draft.freeComment) free.value = draft.freeComment;
     if (consent) consent.checked = !!draft.contactOk;
     go(Math.min(draft.page || 1, draft.nps === null ? NPS_PAGE : PAGES), false);
   } else {
     go(serverPage, false);
   }
-  updateReason();
   updateLapsed();
-  counter(reason, cfg.limits.reason);
   counter(lapsed, cfg.limits.lapsed_reason);
   counter(free, cfg.limits.free_comment);
   track('view');
@@ -275,7 +262,6 @@ function init(): void {
     if (target.name === 'last_purchase') updateLapsed();
     if (target.name === 'nps') {
       hide(errorOf('nps'));
-      updateReason();
       track('nps_selected', { nps: Number(target.value) });
     }
     // Question 8: an exclusive option stands alone; options of one group exclude each other.
@@ -305,7 +291,6 @@ function init(): void {
   let saveTimer = 0;
   form.addEventListener('input', (event) => {
     const target = event.target as HTMLElement;
-    if (target === reason) counter(reason, cfg.limits.reason);
     if (target === lapsed) counter(lapsed, cfg.limits.lapsed_reason);
     if (target === free) counter(free, cfg.limits.free_comment);
     window.clearTimeout(saveTimer);
@@ -357,12 +342,10 @@ function init(): void {
       rep,
       website: field('website')?.value ?? '',
       nps: s,
-      reason: reason?.value ?? '',
       last_order: lastOrder(),
       heard_from: radioValue('heard_from'),
       last_purchase: radioValue('last_purchase'),
       lapsed_reason: lapsed?.value ?? '',
-      missing_product: missing?.value ?? '',
       free_comment: free?.value ?? '',
       mobile: normalized,
       contact_ok: !!consent?.checked,
@@ -420,8 +403,8 @@ function init(): void {
               // No destructuring in for-of: esbuild cannot lower it for the Safari 13 target.
               for (const name of Object.keys(messages)) {
                 show(errorOf(name), messages[name] ?? '');
-                first = Math.min(first, FIELD_PAGE[name] ?? PAGES);
-                const input = name === 'mobile' ? mobile : name === 'reason' ? reason : name === 'free_comment' ? free : name === 'missing_product' ? missing : name === 'lapsed_reason' ? lapsed : null;
+                first = Math.min(first, pageOf(name));
+                const input = name === 'mobile' ? mobile : name === 'free_comment' ? free : name === 'lapsed_reason' ? lapsed : null;
                 input?.setAttribute('aria-invalid', 'true');
               }
               if (first < current) go(first);

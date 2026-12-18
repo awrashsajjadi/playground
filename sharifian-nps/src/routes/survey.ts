@@ -8,7 +8,7 @@ import { isValidScore } from '../core/nps.ts';
 import type { AppContext } from '../context.ts';
 import type { EventType } from '../db/repo.ts';
 import {
-  cleanRep, FIELD_PAGE, fieldMessages, pickChannel, submitResponse,
+  cleanRep, FIELD_PAGE, fieldMessages, LAST_PAGE, pickChannel, submitResponse,
   type FieldErrors, type FieldName, type FormValues, type SubmitOutcome,
 } from '../services/submit.ts';
 import { isValidTestLink, issueFormToken, readFormToken } from '../services/tokens.ts';
@@ -51,13 +51,11 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   // Static parts of the client config (the form's JS reads it from <script type="application/json">).
   const clientBase = {
-    titles: survey.reason.titles,
-    fallbackTitle: ui.reasonFallbackTitle,
     progress: ui.progress,
     errors: { nps: ui.errors.nps, mobile: survey.mobile.error, network: ui.errors.network },
     submit: survey.mobile.submit,
     submitting: ui.submitting,
-    limits: { reason: survey.reason.maxLength, free_comment: survey.freeComment.maxLength, lapsed_reason: survey.lastPurchase.lapsed.maxLength },
+    limits: { free_comment: survey.freeComment.maxLength, lapsed_reason: survey.lastPurchase.lapsed.maxLength },
     lapsedIds: LAPSED_IDS,
     lastOrder: survey.lastOrder.options.map((o) => ({ id: o.id, exclusive: o.exclusive === true, group: o.group ?? null })),
     ratingKeys: RATING_KEYS,
@@ -66,7 +64,7 @@ export function surveyRoutes(app: FastifyInstance, ctx: AppContext): void {
   const renderForm = (reply: FastifyReply, form: FormRender) => {
     const errors = form.errors ?? {};
     const pages = (Object.keys(errors) as FieldName[]).map((f) => FIELD_PAGE[f]);
-    const startPage = pages.length ? Math.min(...pages) : form.formError ? 5 : 1;
+    const startPage = pages.length ? Math.min(...pages) : form.formError ? LAST_PAGE : 1;
     return reply
       .code(form.status ?? 200)
       .header('cache-control', 'no-store')

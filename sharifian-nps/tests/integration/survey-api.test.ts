@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RATING_KEYS } from '../../src/core/answers.ts';
-import { MIN_FILL_MS } from '../../src/services/submit.ts';
+import { FIELD_PAGE, LAST_PAGE, MIN_FILL_MS } from '../../src/services/submit.ts';
 import { CLOSES, OPENS, count, createTestApp, getToken, login, submitForm, submitJson, type TestApp } from '../helpers.ts';
 
 let t: TestApp;
@@ -49,22 +49,29 @@ async function full(overrides: Record<string, unknown> = {}) {
 }
 
 describe('GET /', () => {
-  it('renders the RTL 4-page form: 11 score buttons, five 1–5 rows, the chips, a token and channel tracking', async () => {
+  it('renders the RTL 10-page form: 11 score buttons, five star pages, the chips, one text box, a token and channel tracking', async () => {
     const res = await t.app.inject({ url: '/?src=wa&rep=r07' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
     expect(res.headers['cache-control']).toBe('no-store');
     const html = res.body;
     expect(html).toContain('<html lang="fa" dir="rtl">');
-    expect(html.match(/<section class="step[^"]*" data-step="\d"/g)).toHaveLength(5);
+    expect(html.match(/<section class="step[^"]*" data-step="\d+"/g)).toHaveLength(10);
     expect(html).toContain('<section class="step welcome" data-step="1"');
+    expect(html.match(/<section class="step step-rating"/g)).toHaveLength(5); // one rating per page (D168)
+    expect(html.match(/<span class="star"/g)).toHaveLength(25);
+    expect(html.match(/<span class="progress-seg">/g)).toHaveLength(9); // one block per question page
     expect(html.match(/type="radio" name="nps"/g)).toHaveLength(11);
     for (const key of RATING_KEYS) expect(html.match(new RegExp(`type="radio" name="${key}"`, 'g'))).toHaveLength(5);
     expect(html.match(/type="checkbox" name="last_order"/g)).toHaveLength(4);
     expect(html.match(/type="radio" name="heard_from"/g)).toHaveLength(4);
-    expect(html).toContain('name="reason" rows="3" maxlength="1000"');
-    expect(html).toContain('name="missing_product" maxlength="200"');
+    // One text box for everyone (D168), plus the conditional «چرا…؟» under «آخرین خرید»; the score reason and the
+    // requested product are no longer asked.
+    expect(html.match(/<textarea/g)).toHaveLength(2);
     expect(html).toContain('name="free_comment" rows="4" maxlength="1500"');
+    expect(html).toContain('name="lapsed_reason" rows="3" maxlength="1000"');
+    expect(html).not.toContain('name="reason"');
+    expect(html).not.toContain('name="missing_product"');
     expect(html).toContain('type="tel" inputmode="numeric" autocomplete="tel" dir="ltr"');
     expect(html).toContain('<input type="checkbox" name="contact_ok" value="1">'); // shown to everyone, unticked
     expect(html).toContain('name="src" value="wa"');
@@ -77,14 +84,37 @@ describe('GET /', () => {
     const s = t.config.survey;
     const html = (await t.app.inject({ url: '/' })).body;
     const texts = [
-      ...s.intro, s.nps.question, s.nps.lowLabel, s.nps.highLabel, s.ui.reasonFallbackTitle,
-      s.ratings.title, s.ratings.hint, ...s.ratings.items.map((i) => i.label),
+      ...s.intro, s.nps.question, s.nps.lowLabel, s.nps.highLabel,
+      s.ratings.title, ...s.ratings.items.map((i) => i.label), // the stars need no «۱ یعنی…» hint (D168)
       s.lastOrder.question, ...s.lastOrder.options.map((o) => o.label),
       s.heardFrom.question, ...s.heardFrom.options.map((o) => o.label),
-      s.missingProduct.question, s.missingProduct.placeholder, s.freeComment.question, s.freeComment.placeholder,
+      s.freeComment.question, s.freeComment.placeholder,
       s.mobile.question, s.mobile.contactOk, s.mobile.privacy, s.mobile.submit,
     ];
     for (const text of texts) expect(html).toContain(text);
+  });
+
+  it('FIELD_PAGE matches the rendered form: every field is on the page the server says (D168)', async () => {
+    const html = (await t.app.inject({ url: '/' })).body;
+    const pages = html.split('<section class="step').slice(1).map((part) => ({
+      step: Number(/data-step="(\d+)"/.exec(part)![1]),
+      body: part.slice(0, part.indexOf('</section>')),
+    }));
+    const pageOf = (name: string) => pages.find((p) => p.body.includes(`name="${name}"`))?.step;
+    expect(pageOf('last_purchase')).toBe(FIELD_PAGE.last_purchase);
+    expect(pageOf('lapsed_reason')).toBe(FIELD_PAGE.lapsed_reason);
+    expect(pageOf(RATING_KEYS[0])).toBe(FIELD_PAGE.ratings);
+    RATING_KEYS.forEach((key, i) => expect(pageOf(key), key).toBe(FIELD_PAGE.ratings + i)); // one per page, in order
+    expect(pageOf('nps')).toBe(FIELD_PAGE.nps);
+    expect(pageOf('last_order')).toBe(FIELD_PAGE.last_order);
+    expect(pageOf('heard_from')).toBe(FIELD_PAGE.heard_from);
+    expect(pageOf('free_comment')).toBe(FIELD_PAGE.free_comment);
+    expect(pageOf('mobile')).toBe(FIELD_PAGE.mobile);
+    expect(pages).toHaveLength(LAST_PAGE);
+    // The funnel steps are named by the pages themselves.
+    expect(pages.map((p) => /data-track="(\w+)"/.exec(p.body.slice(0, 250))?.[1] ?? null)).toEqual([
+      'started', null, null, null, null, null, 'page2_done', 'page3_done', 'page4_done', null,
+    ]);
   });
 
   it('falls back to src=direct for unknown channels and strips unsafe rep codes', async () => {
@@ -485,15 +515,15 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
 
   it('invalid input → 400 with the form re-rendered on the first broken page, values kept, errors shown', async () => {
     const res = await submitForm(t.app, await fields([
-      ['nps', '5'], ['reason', 'سلام'], ['r_quality', '4'], ['last_order', 'on_time_ok'], ['last_order', 'very_late'],
+      ['nps', '5'], ['last_purchase', 'm6_12'], ['lapsed_reason', 'سلام'], ['r_quality', '4'], ['last_order', 'on_time_ok'], ['last_order', 'very_late'],
       ['heard_from', 'google'], ['free_comment', 'یه حرف'], ['mobile', '123'],
     ]));
     expect(res.statusCode).toBe(400);
     const html = res.body;
-    expect(html).toContain('data-start-page="4"'); // question 8 (page 4) comes before the mobile (page 5)
+    expect(html).toContain('data-start-page="9"'); // question 8 (page 9) comes before the mobile (page 10)
     expect(html).toContain('id="nps-5" value="5" checked');
-    expect(html).toContain('class="reason is-open"');
-    expect(html).toContain('کجا کم گذاشتیم؟ رک بگید، کمک‌مون می‌کنه.'); // question 2 title for a 5
+    expect(html).toContain('id="lp-m6_12" value="m6_12" data-clearable checked');
+    expect(html).toContain('class="reason lapsed is-open"'); // «چرا…؟» is open for six months or more
     expect(html).toContain('>سلام</textarea>');
     expect(html).toContain('id="r_quality-4" value="4" data-clearable checked');
     expect(html).toContain('id="lo-on_time_ok" value="on_time_ok" checked');
@@ -506,10 +536,10 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
     expect(responses()).toBe(0);
   });
 
-  it('too fast → the form comes back on page 5 with the wait message, answers kept', async () => {
+  it('too fast → the form comes back on the last page with the wait message, answers kept', async () => {
     const res = await submitForm(t.app, await fields([['nps', '9'], ['mobile', '09121234567']], MIN_FILL_MS - 1));
     expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('data-start-page="5"');
+    expect(res.body).toContain('data-start-page="10"');
     expect(res.body).toContain(`<p class="form-error" id="form-error" role="alert">${t.config.survey.ui.errors.tooFast}</p>`);
     expect(res.body).toContain('id="nps-9" value="9" checked');
     expect(res.body).toContain('value="09121234567"');
@@ -518,7 +548,7 @@ describe('POST /api/submit (classic form, no JavaScript)', () => {
   it('a score outside 0–10 is caught here as well', async () => {
     const res = await submitForm(t.app, await fields([['nps', '11'], ['mobile', '09121234567']]));
     expect(res.statusCode).toBe(400);
-    expect(res.body).toContain('data-start-page="3"');
+    expect(res.body).toContain('data-start-page="8"');
     expect(res.body).toContain('<p class="field-error" id="nps-error" role="alert">');
   });
 });

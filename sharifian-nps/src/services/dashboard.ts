@@ -44,10 +44,10 @@ export const PRODUCTS_SHOWN = 15;
 export const FUNNEL_LABELS: Record<string, string> = {
   view: 'بازدید',
   started: 'زدن «شروع»',
-  page2_done: 'رد شدن از نمره‌ها',
+  page2_done: 'تمام کردن آخرین خرید و ستاره‌ها',
   nps_selected: 'انتخاب امتیاز',
   page3_done: 'رد شدن از صفحه‌ی امتیاز',
-  page4_done: 'رد شدن از صفحه‌ی ۴',
+  page4_done: 'رد شدن از صفحه‌ی ارسال و آشنایی',
   submitted: 'ثبت نهایی',
 };
 

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { expectPage, loginAdmin, nextPage, pickScore, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
+import { PAGE, RATING_KEYS, expectPage, loginAdmin, nextPage, pickScore, rate, uniqueMobile, waitPastMinimumFillTime } from './helpers.ts';
 
 async function audit(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice']).analyze();
@@ -12,33 +12,37 @@ async function audit(page: Page, label: string) {
   return results.violations;
 }
 
-test('all 5 form pages and the thanks page have no critical or serious accessibility violations (axe)', async ({ page }, info) => {
+test('all 10 form pages and the thanks page have no critical or serious accessibility violations (axe)', async ({ page }, info) => {
   // Audit the settled state: the step fade-in would otherwise be measured at partial opacity.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await audit(page, 'page 1 (welcome)');
   await nextPage(page);
-  await expectPage(page, 2);
+  await expectPage(page, PAGE.purchase);
   await page.click('label[for="lp-over_1y"]'); // opens «چرا این مدت طولانی از ما خرید نکردی؟!»
-  await page.click('label[for="r_quality-4"]');
   await audit(page, 'page 2 with the lapsed box');
   await nextPage(page);
-  await expectPage(page, 3);
-  await audit(page, 'page 3');
+  for (const [i, key] of RATING_KEYS.entries()) {
+    await expectPage(page, PAGE.firstRating + i);
+    await rate(page, key, 4);
+    await audit(page, `page ${PAGE.firstRating + i} (stars)`);
+    await nextPage(page);
+  }
+  await expectPage(page, PAGE.score);
   await pickScore(page, 5);
-  await audit(page, 'page 3 with question 2');
+  await audit(page, 'score page');
   await nextPage(page);
-  await expectPage(page, 4);
+  await expectPage(page, PAGE.ops);
   await page.click('label[for="lo-bit_late"]');
   await page.click('label[for="hf-friends"]');
-  await audit(page, 'page 4');
+  await audit(page, 'order and source page');
   await nextPage(page);
-  await expectPage(page, 5);
-  await audit(page, 'page 5');
+  await expectPage(page, PAGE.last);
+  await audit(page, 'last page');
   await page.fill('#mobile', '123');
   await page.click('[data-submit]');
   await expect(page.locator('#mobile-error')).toBeVisible();
-  await audit(page, 'page 5 with an error');
+  await audit(page, 'last page with an error');
   await page.fill('#mobile', uniqueMobile(info));
   await waitPastMinimumFillTime(page);
   await page.click('[data-submit]');
@@ -53,7 +57,7 @@ test('the no-JavaScript single page is accessible too', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.locator('html')).not.toHaveClass(/\bjs\b/);
-  for (const n of [1, 2, 3, 4, 5]) await expect(page.locator(`.step[data-step="${n}"]`)).toBeVisible();
+  for (let n = 1; n <= PAGE.last; n++) await expect(page.locator(`.step[data-step="${n}"]`)).toBeVisible();
   await audit(page, 'no-JS form');
 });
 

@@ -3,18 +3,20 @@
 <% const rv = v.ratings || {}, lo = v.lastOrder || []; %>
 <% const lapsedOpen = ['m6_12', 'over_1y'].includes(v.lastPurchase); %>
 <% const npsVal = /^(10|[0-9])$/.test(String(v.nps ?? '')) ? Number(v.nps) : null; %>
-<% const reasonTitle = npsVal === null ? ui.reasonFallbackTitle : npsVal >= 9 ? s.reason.titles.promoter : npsVal >= 7 ? s.reason.titles.passive : s.reason.titles.detractor; %>
+<% const items = s.ratings.items, first = 3, npsPage = first + items.length, opsPage = npsPage + 1, lastPage = opsPage + 1; %>
 <% const err = (name) => `<p class="field-error" id="${name}-error" role="alert"${m[name] ? '' : ' hidden'}>${h.escape(m[name] || '')}</p>`; %>
 <h1 class="sr-only"><%= s.meta.title %></h1>
-<div class="progress" aria-hidden="true"><span class="progress-bar"></span></div>
+<div class="progress">
+<div class="progress-head"><p class="page-count" id="page-count" aria-live="polite"></p><p class="progress-pct" id="progress-pct" aria-hidden="true"></p></div>
+<div class="progress-track" aria-hidden="true"><% for (let i = 0; i < lastPage - 1; i++) { %><span class="progress-seg"></span><% } %></div>
+</div>
 <form id="nps" class="survey" method="post" action="/api/submit" novalidate data-start-page="<%= it.startPage %>">
 <input type="hidden" name="tk" value="<%= it.token %>">
 <input type="hidden" name="src" value="<%= it.src %>">
 <% if (it.rep) { %><input type="hidden" name="rep" value="<%= it.rep %>">
 <% } %><div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
-<p class="page-count" id="page-count" aria-live="polite"></p>
 
-<section class="step welcome" data-step="1" tabindex="-1" aria-labelledby="welcome-title">
+<section class="step welcome" data-step="1" data-track="started" tabindex="-1" aria-labelledby="welcome-title">
 <div class="intro" id="welcome-title"><% for (const line of s.intro) { %><p><%= line %></p><% } %></div>
 <div class="nav nav-start js-only"><button type="button" class="btn" data-next><%= ui.start %></button></div>
 </section>
@@ -33,21 +35,22 @@
 <p class="counter" id="lapsed_reason-counter" aria-live="polite" hidden></p>
 <%~ err('lapsed_reason') %>
 </div>
-<fieldset class="ratings q-block" aria-describedby="ratings-hint">
-<legend id="q3" class="question"><%= s.ratings.title %></legend>
-<p class="hint" id="ratings-hint"><%= s.ratings.hint %></p>
-<% for (const item of s.ratings.items) { %><div class="rating" role="radiogroup" aria-labelledby="l-<%= item.key %>">
-<p class="rating-label" id="l-<%= item.key %>"><%= item.label %></p>
-<div class="rating-scale">
-<% for (let n = 1; n <= 5; n++) { %><input class="sr-only" type="radio" name="<%= item.key %>" id="<%= item.key %>-<%= n %>" value="<%= n %>" data-clearable<%~ String(rv[item.key]) === String(n) ? ' checked' : '' %>><label for="<%= item.key %>-<%= n %>"><%= h.fa(n) %></label>
-<% } %></div>
-</div>
-<% } %><%~ err('ratings') %>
-</fieldset>
 <div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="3" tabindex="-1" aria-labelledby="q1">
+<% items.forEach((item, idx) => { %><section class="step step-rating" data-step="<%= first + idx %>"<%~ idx === items.length - 1 ? ' data-track="page2_done"' : '' %> tabindex="-1" aria-labelledby="l-<%= item.key %>">
+<fieldset class="rating">
+<legend class="rating-lead"><%= s.ratings.title %></legend>
+<p class="question rating-label" id="l-<%= item.key %>"><%= item.label %></p>
+<div class="stars" role="radiogroup" aria-labelledby="l-<%= item.key %>">
+<% for (let n = 5; n >= 1; n--) { %><input class="sr-only" type="radio" name="<%= item.key %>" id="<%= item.key %>-<%= n %>" value="<%= n %>" data-clearable<%~ String(rv[item.key]) === String(n) ? ' checked' : '' %>><label for="<%= item.key %>-<%= n %>"><span class="star" aria-hidden="true">★</span><span class="sr-only"><%= h.fa(n) %> از ۵</span></label>
+<% } %></div>
+<% if (idx === 0) { %><%~ err('ratings') %>
+<% } %></fieldset>
+<div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
+</section>
+
+<% }) %><section class="step" data-step="<%= npsPage %>" data-requires="nps" data-track="page3_done" tabindex="-1" aria-labelledby="q1">
 <fieldset>
 <legend id="q1" class="question"><%= s.nps.question %></legend>
 <div class="scale">
@@ -56,16 +59,10 @@
 <div class="scale-legend" aria-hidden="true"><span><%= h.fa(0) %> = <%= s.nps.lowLabel %></span><span><%= s.nps.highLabel %> = <%= h.fa(10) %></span></div>
 <p class="field-error" id="nps-error" role="alert"<%~ m.nps ? '' : ' hidden' %>><%= m.nps || ui.errors.nps %></p>
 </fieldset>
-<div class="reason<%= npsVal === null ? '' : ' is-open' %>" id="reason-block">
-<label id="q2" class="question" for="reason"><%= reasonTitle %></label>
-<textarea id="reason" name="reason" rows="<%= s.reason.rows %>" maxlength="<%= s.reason.maxLength %>"<%~ m.reason ? ' aria-invalid="true"' : '' %> aria-describedby="reason-error"><%= v.reason || '' %></textarea>
-<p class="counter" id="reason-counter" aria-live="polite" hidden></p>
-<%~ err('reason') %>
-</div>
 <div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="4" tabindex="-1" aria-labelledby="q8">
+<section class="step" data-step="<%= opsPage %>" data-track="page4_done" tabindex="-1" aria-labelledby="q8">
 <fieldset class="q-block">
 <legend id="q8" class="question"><%= s.lastOrder.question %></legend>
 <div class="chips chips-col">
@@ -80,15 +77,10 @@
 <% } %></div>
 <%~ err('heard_from') %>
 </fieldset>
-<div class="q-block">
-<label id="q10" class="question" for="missing_product"><%= s.missingProduct.question %></label>
-<input type="text" id="missing_product" name="missing_product" maxlength="<%= s.missingProduct.maxLength %>" placeholder="<%= s.missingProduct.placeholder %>" value="<%= v.missingProduct || '' %>" autocomplete="off" enterkeyhint="next"<%~ m.missing_product ? ' aria-invalid="true"' : '' %> aria-describedby="missing_product-error">
-<%~ err('missing_product') %>
-</div>
 <div class="nav js-only"><button type="button" class="btn btn-ghost" data-prev><%= ui.prev %></button><button type="button" class="btn" data-next><%= ui.next %></button></div>
 </section>
 
-<section class="step" data-step="5" tabindex="-1" aria-labelledby="q11">
+<section class="step" data-step="<%= lastPage %>" tabindex="-1" aria-labelledby="q11">
 <div class="q-block">
 <label id="q11" class="question" for="free_comment"><%= s.freeComment.question %></label>
 <textarea id="free_comment" name="free_comment" rows="<%= s.freeComment.rows %>" maxlength="<%= s.freeComment.maxLength %>" placeholder="<%= s.freeComment.placeholder %>"<%~ m.free_comment ? ' aria-invalid="true"' : '' %> aria-describedby="free_comment-error"><%= v.freeComment || '' %></textarea>

@@ -22,10 +22,16 @@ export type FieldName =
 export type FieldError = 'required' | 'invalid' | 'too_long' | 'conflict_exclusive' | 'conflict_group';
 export type FieldErrors = Partial<Record<FieldName, FieldError>>;
 
-/** The page (2–5; page 1 is the welcome) each field lives on, so the form can jump to the first problem. */
+/**
+ * The page each field lives on (page 1 is the welcome), so the form can jump to the first problem (D168):
+ * 2 last purchase, 3–7 one rating each, 8 the score, 9 order and source, 10 the last page. `reason` and
+ * `missing_product` are no longer in the form but are still accepted from older copies of it. A test checks
+ * these numbers against the rendered form.
+ */
 export const FIELD_PAGE: Record<FieldName, number> = {
-  last_purchase: 2, lapsed_reason: 2, ratings: 2, nps: 3, reason: 3, last_order: 4, heard_from: 4, missing_product: 4, free_comment: 5, mobile: 5,
+  last_purchase: 2, lapsed_reason: 2, ratings: 3, nps: 8, reason: 8, last_order: 9, heard_from: 9, missing_product: 9, free_comment: 10, mobile: 10,
 };
+export const LAST_PAGE = 10;
 
 /** Raw values echoed back into the no-JS form after an error. */
 export interface FormValues {
